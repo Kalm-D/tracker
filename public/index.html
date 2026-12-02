@@ -11111,7 +11111,8 @@ const floating=root('div','mx-float'),filterBtn=button('Bộ lọc',null,filters
 function more(){
   const {body}=sheet('Thêm');
   body.append(button('Watchlist','watch',()=>view('watchlist'),'mx-menu-item'));
-  const group=el('details','mx-settings'),summary=el('summary','mx-menu-item','Setting');
+  const group=el('details','mx-settings'),summary=el('summary','mx-menu-item');
+  summary.setAttribute('aria-label','Setting');summary.innerHTML=svg('settings');
   group.append(summary);
   for(const [name,label,icon] of [['guide','HDSD','guide'],['settings','Display','theme'],['backtest','Backtest','research'],['infor','Infor','data']]){
     group.append(button(label,icon,()=>view(name),'mx-menu-item'));
