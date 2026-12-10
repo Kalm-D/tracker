@@ -13,9 +13,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    env:
-      TRACKER_DNSE_RESULT: ${{ runner.temp }}/dnse-result.json
     steps:
+      - name: Chuẩn bị tệp trạng thái của lượt chạy
+        run: echo "TRACKER_DNSE_RESULT=$RUNNER_TEMP/dnse-result.json" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
         with:
