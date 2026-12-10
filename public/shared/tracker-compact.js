@@ -21,6 +21,10 @@
       c.addEventListener('change',()=>{if(c.checked)columns.add(i);else columns.delete(i);updateColumns()});
     });
     const reset=document.createElement('button');reset.type='button';reset.className='btn small';reset.textContent='Cột mặc định';reset.onclick=()=>{columns=new Set(defaults);for(const [i,c]of options)c.checked=columns.has(i);updateColumns()};container.append(reset);
+    const all=document.createElement('button');all.type='button';all.className='btn small';all.textContent='Đầy đủ cột';
+    all.onclick=()=>{columns=new Set(options.keys());for(const c of options.values())c.checked=true;updateColumns()};container.append(all);
+    const help=main.querySelector('.screener-help'),picker=container.closest('details');
+    for(const [current,other] of [[help,picker],[picker,help]])current?.addEventListener('toggle',()=>{if(current.open&&other?.open)other.open=false;});
     new MutationObserver(applyColumns).observe(body,{childList:true});applyColumns();
     const advanced=isPanelDetails(main,'Lọc nâng cao');advanced.id='compactAdvanced';
     for(const node of [$('trackerScorePanel'),$('filterConfigPanel'),document.querySelector('.sidebar-pipeline-panel')])if(node)advanced.append(node);
