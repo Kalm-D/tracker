@@ -116,3 +116,17 @@ test('Optional matched-price VND column survives compact CSV worker transport wi
   assert.ok(!Object.hasOwn(unpacked.at(-1),'avgMatchedPriceVnd'));
   assert.equal(P.canPackRows(unpacked),true);
 });
+
+test('Trading CSV only consumes explicit true turnover and end-of-session order book fields',async()=>{
+  const pipeline=require('../public/shared/tracker-file-pipeline.js');
+  const head='ticker,date,exchange,open,high,low,close,volume,value,value_matched_vnd,floor_price_vnd,close_buy_volume,close_sell_volume';
+  const rows=pipeline.parseCsv(head+'\nABC,2026-12-09,HOSE,10200,10600,10000,10400,2000000,20800000000,20500000000,9500,0,1000\nXYZ,2026-12-09,HOSE,10200,10600,10000,10400,2000000,20800000000,,11000,-1,NaN');
+  assert.equal(rows[0].valueMatchedVnd,20500000000);
+  assert.equal(rows[0].closeBuyVolume,0);
+  assert.equal(rows[0].floorPriceVnd,9500);
+  assert.equal(rows[0].closeSellVolume,1000);
+  assert.ok(!Object.hasOwn(rows[1],'valueMatchedVnd')&&!Object.hasOwn(rows[1],'floorPriceVnd')&&!Object.hasOwn(rows[1],'closeBuyVolume'));
+  const packed=pipeline.packCsvRows(rows);
+  assert.equal(packed.stride,10);
+  assert.deepEqual(await pipeline.unpackCsvRows(packed),rows);
+});

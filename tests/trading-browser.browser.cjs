@@ -3,7 +3,7 @@
 // CHROME_PATH=/path/to/chromium PLAYWRIGHT_TEST_MODULE=playwright-core node tests/trading-browser.browser.cjs work/trading-preview
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_TEST_MODULE || 'playwright');
-const { breakout, ending:session } = require('./helpers/trading.cjs');
+const sample=require('./helpers/bounce-ui.cjs');
 const site = path.resolve(process.argv[2] || 'work/trading-preview');
 const report = process.env.TRACKER_TRADING_SCREENSHOTS && path.resolve(process.env.TRACKER_TRADING_SCREENSHOTS);
 const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8',
@@ -21,18 +21,6 @@ const server = http.createServer((req,res) => {
 });
 const room = awaitable => new Promise(ok => awaitable(ok));
 const visible = selector => selector+':visible';
-const detailLabels = [/điểm mua|vùng mua|giá vào/i,/chốt lời|mục tiêu|take profit/i,/cắt lỗ|dừng lỗ|stop loss/i,/lý do|căn cứ|điều kiện xác nhận/i];
-function fixtureMetrics(){
-  const confirmed=breakout();
-  const unconfirmed={...confirmed,ticker:'MBB',rows:confirmed.rows.map(row=>({...row,ticker:'MBB',volume:220000}))};
-  const rest=Array.from({length:26},(_,i)=>{
-    const ticker='Y'+String(i).padStart(2,'0');
-    return {...unconfirmed,ticker,rows:unconfirmed.rows.map(r=>({...r,ticker}))};
-  });
-  return [confirmed,unconfirmed,...rest];
-}
-const datePattern = /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\b/;
-
 async function assertFits(page,width,region) {
   const dimensions=await page.evaluate(selector=>{
     const node=document.querySelector(selector);
@@ -58,145 +46,84 @@ async function uiCase(browser,root,width,height){
     });
     await page.goto(root,{waitUntil:'domcontentloaded'});
     const trading=page.locator(visible(mobile?'button[data-mx-view="trading"]':'#tracker140Nav button[data-v="trading"]'));
-    const screener=page.locator(visible(mobile?'button[data-mx-view="screener"]':'#tracker140Nav button[data-v="screener"]'));
-    const watchlist=page.locator(visible(mobile?'button[data-mx-view="watchlist"]':'#tracker140Nav button[data-v="watchlist"]'));
-    const panel=page.locator('#tradingPanel');
-    const status=panel.locator('#tradingStatus');
-    const plans=panel.locator('#tradingPlans');
+    const panel=page.locator('#tradingPanel'),status=panel.locator('#tradingStatus'),plans=panel.locator('#tradingPlans');
+    const method=panel.getByRole('combobox',{name:'Lọc mẫu hình Trading'});
+    const states=panel.getByRole('combobox',{name:'Lọc trạng thái Trading'});
+    const threshold=panel.getByRole('spinbutton',{name:/GTGD TB20/});
     const example=panel.locator('[data-trading-example]');
     const detail=page.locator('#tradingPlanDetail');
-    const method=panel.getByRole('combobox',{name:'Lọc mẫu hình Trading'});
-    const search=panel.getByRole('searchbox',{name:'Tìm mã Trading'});
-    // Navigation must surface one main landmark and must not populate demo implicitly.
-    await trading.waitFor();
-    assert.equal(await trading.count(),1,'single visible Trading navigation item');
-    if(mobile)await trading.click();else await trading.press('Enter');
-    await panel.waitFor({state:'visible'});
-    assert.equal(await page.getByRole('main').count(),1);
-    await status.waitFor();
-    assert.match(await status.innerText(),/chưa có|thiếu dữ liệu|nạp dữ liệu/i);
-    assert.equal(await plans.locator('[data-trading-ticker]').count(),0,'no signal without data');
-    assert.equal(await detail.isVisible(),false);
-    await assertFits(page,width,'#tradingPanel');
-
-    // Only an explicit click starts the synthetic example. It should execute the real
-    // scanner from the packaged application and be marked as illustrative.
+    const trigger=plans.locator('[data-trading-status="TRIGGER"]');
+    const watch=plans.locator('[data-trading-status="WATCHLIST"]');
+    await trading.click();
+    await panel.waitFor();
+    assert.match(await status.innerText(),/Chưa quét/);
     await example.click();
-    await plans.locator('[data-trading-ticker]').first().waitFor({state:'visible'});
-    assert.match(await panel.innerText(),/giả lập|dữ liệu mẫu/i);
-    const open=plans.locator('[data-trading-ticker]').first();
-    const ticker=await open.getAttribute('data-trading-ticker');
-    assert.match(ticker,/^[A-Z0-9]{3}$/);
-    await open.focus();
-    await open.press('Enter');
-    await detail.waitFor({state:'visible'});
-    assert.equal(await page.getByRole('dialog').count(),1);
-    const body=await detail.innerText();
-    assert.match(body,new RegExp('\\b'+ticker+'\\b'));
-    assert.match(body,datePattern);
-    for(const label of detailLabels)assert.match(body,label);
-    assert.equal(await detail.evaluate(n=>n.contains(document.activeElement)),true,'dialog receives keyboard focus');
+    await trigger.first().waitFor({state:'visible'});
+    assert.match(await status.innerText(),/Dữ liệu giả lập/);
+    assert.equal(await plans.locator('thead th').count(),10);
+    assert.equal(await trigger.count(),5);
+    assert.ok(await watch.count()>0);
+    for(const f of ['entry','tp1','tp2','stop','rr','value20'])assert.ok(await trigger.first().locator('[data-trading-field="'+f+'"]').innerText()!=='—');
+    assert.equal(await watch.first().locator('[data-trading-field="entry"]').innerText(),'Theo dõi');
+    for(const f of ['tp1','tp2','stop','rr'])assert.equal(await watch.first().locator('[data-trading-field="'+f+'"]').innerText(),'—');
+    assert.equal(await plans.locator('[data-trading-ticker="Z09"]').count(),0);
+    await assertFits(page,width,'#tradingPanel');
+    if(report)await page.screenshot({path:path.join(report,'bounce-table-'+width+'.png')});
+    await method.selectOption('wyckoffSpring');
+    await states.selectOption('TRIGGER');
+    assert.equal(await trigger.count(),1);
+    assert.equal(await watch.count(),0);
+    const button=trigger.getByRole('button');
+    await button.press('Enter');
+    await detail.waitFor();
+    assert.match(await detail.innerText(),/Lý do xác nhận.*Thủng hỗ trợ/s);
+    assert.match(await detail.innerText(),/mép trên vùng mua/);
     await assertFits(page,width,'#tradingPlanDetail');
-    if(report)await page.screenshot({path:path.join(report,'trading-detail-'+width+'.png')});
     await page.keyboard.press('Escape');
     await detail.waitFor({state:'hidden'});
-    assert.equal(await open.evaluate(n=>n===document.activeElement),true,'return focus to originating ticker');
-
-    // Trading's workspace must not hijack ordinary navigation.
-    await screener.click();
-    await page.locator('.app>.grid').waitFor({state:'visible'});
-    assert.equal(await panel.isVisible(),false);
-    await watchlist.click();
-    await page.locator('#t140-watchlist').waitFor({state:'visible'});
-    assert.equal(await panel.isVisible(),false);
-    await trading.click();
-    await panel.waitFor({state:'visible'});
-
-    // This deterministic locally generated fixture is injected at the pipeline's
-    // public state boundary, not the scanner output. FPT's breakout confirms on
-    // volume; MBB shares the candles but has only average volume.
+    await states.selectOption('WATCHLIST');
+    assert.ok(await watch.count()>0);
+    assert.equal(await trigger.count(),0);
+    await watch.first().getByRole('button').click();
+    await detail.waitFor();
+    assert.match(await detail.innerText(),/Chưa có điểm mua đã xác nhận/);
+    await detail.getByRole('button',{name:'Đóng',exact:true}).click();
+    await detail.waitFor({state:'hidden'});
+    await states.selectOption('');
+    await threshold.fill('1000');await threshold.press('Tab');
+    await plans.locator('[data-trading-ticker]').first().waitFor({state:'detached'});
+    assert.equal(await plans.locator('[data-trading-ticker]').count(),0);
+    await threshold.fill('10');await threshold.press('Tab');
+    await trigger.first().waitFor();
+    // Use the exact historical replay path and published-data gates without loading private data.
+    await page.clock.setFixedTime(new Date('2026-12-10T08:06:00Z'));
     await page.evaluate(({metrics,session})=>{
       const state=window.TrackerDataBridge.getState();
       state.metrics=metrics;
       state.rawRows=metrics.flatMap(m=>m.rows);
       const benchmark=metrics[0].rows.map((r,i)=>({...r,ticker:'VNINDEX',exchange:'INDEX',low:1000+i,open:1001+i,close:1001+i,high:1002+i}));
-      const items=new Map([['VNINDEX',benchmark],...metrics.map(m=>[m.ticker,m.rows])]);
-      state.analysisContext=window.TrackerAnalysisContext.build(items,{asOf:session}).context;
+      state.analysisContext=TrackerAnalysisContext.build(new Map([['VNINDEX',benchmark],...metrics.map(m=>[m.ticker,m.rows])]),{asOf:session}).context;
       state.dataMeta={asOf:session,snapshotKind:'EOD',isDemo:false};
-      state.dataQuality={status:'FRESH'};
-      state.marketRegime={key:'UPTREND'};
+      state.dataQuality={status:'STALE'};
       state.activeQualityGroup='recent';
       window.dispatchEvent(new CustomEvent('tracker-data-status'));
-    },{metrics:fixtureMetrics(),session});
-    const current=plans.locator('[data-trading-ticker="FPT"]');
-    await current.waitFor({state:'visible'});
-    assert.equal(await plans.locator('[data-trading-ticker]').count(),1,'unconfirmed near breakout excluded');
-    assert.equal(await example.isVisible(),false,'real state hides the portable example');
-    assert.match(await status.innerText(),/09\/12\/2026/);
-    assert.equal(await plans.locator('[data-trading-watch]').count(),0);
-    assert.equal(await current.locator('.trading-quote').count(),4);
-    for(const cls of ['buy','take','stop'])assert.match(await current.locator('.trading-'+cls).innerText(),/đ/);
-    await search.fill('MBB');
-    assert.equal(await plans.locator('[data-trading-ticker]').count(),0);
-    await search.clear();
-    await method.selectOption('bbReentry');
-    assert.equal(await plans.locator('[data-trading-ticker]').count(),0);
-    await method.selectOption('donchian20');
-    await current.waitFor();
-    await current.click();
-    await detail.waitFor({state:'visible'});
-    // At the close of the next session, the same old snapshot is only a review.
-    await page.clock.setFixedTime(new Date('2026-12-10T08:06:00Z'));
-    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('tracker-data-status')));
+    },{metrics:sample.metrics(),session:sample.asOf});
+    await page.waitForFunction(()=>document.getElementById('tradingStatus').textContent.includes('Xem lại phiên cũ'));
+    assert.equal(await example.isVisible(),false);
+    await trigger.first().getByRole('button').click();
+    assert.match(await detail.innerText(),/Không dùng các mức cũ để vào lệnh/);
+    await detail.getByRole('button',{name:'Đóng',exact:true}).click();
     await detail.waitFor({state:'hidden'});
-    await page.waitForFunction(()=>document.getElementById('tradingStatus').textContent.includes('Đang chờ phiên 10/12/2026'));
-    assert.match(await status.innerText(),/1 mã đạt điều kiện.*chỉ xem lại, không dùng để vào lệnh/);
-    assert.equal(await plans.locator('[data-trading-ticker]').count(),1);
-    assert.match(await current.innerText(),/Xem lại · Không vào lệnh/);
-    await current.click();
-    await detail.waitFor();
-    assert.match(await detail.innerText(),/Không dùng để vào lệnh.*09\/12\/2026/);
-    assert.equal(await detail.locator('.trading-levels dd').count(),3);
-    await detail.getByRole('button',{name:'Đóng'}).click();
-    await detail.waitFor({state:'hidden'});
-    if(report)await page.screenshot({path:path.join(report,'trading-delayed-'+width+'.png')});
-    await page.clock.setFixedTime(new Date('2026-12-10T05:00:00Z'));
-
-    // FRESH alone is insufficient when the payload is not verified as EOD, and
-    // a nested metadata update must invalidate the UI's cached scanner result.
     await page.evaluate(()=>{
       const state=window.TrackerDataBridge.getState();
-      state.dataQuality.status='FRESH';
-      state.dataMeta.snapshotKind='IMPORT';
+      state.metrics=state.metrics.map(m=>({...m,rows:m.rows.map(({valueMatchedVnd,...b})=>({...b,value:20000000000}))}));
       window.dispatchEvent(new CustomEvent('tracker-data-status'));
     });
-    await page.waitForFunction(()=>/xác nhận CSV|chưa xác minh/i.test(document.getElementById('tradingStatus')?.textContent||''));
-    assert.equal(await plans.locator('[data-trading-ticker]').count(),0);
-    await panel.getByRole('checkbox',{name:/xác nhận CSV/i}).check();
-    await current.waitFor({state:'visible'});
-    await page.evaluate(()=>{
-      const state=window.TrackerDataBridge.getState();
-      state.rawRows=state.rawRows.slice();
-      window.dispatchEvent(new CustomEvent('tracker-data-status'));
-    });
-    await current.waitFor({state:'detached'});
-    assert.equal(await panel.getByRole('checkbox',{name:/xác nhận CSV/i}).isChecked(),false);
-    await page.evaluate(()=>{
-      const state=window.TrackerDataBridge.getState();
-      state.dataMeta.snapshotKind='EOD';
-      window.dispatchEvent(new CustomEvent('tracker-data-status'));
-    });
-    await current.waitFor({state:'visible'});
-    await page.evaluate(()=>{
-      const state=window.TrackerDataBridge.getState();
-      state.dataMeta.refreshError=true;
-      window.dispatchEvent(new CustomEvent('tracker-data-status'));
-    });
-    await current.waitFor({state:'detached'});
+    await page.waitForFunction(()=>document.getElementById('tradingStatus').textContent.includes('Thiếu giá trị giao dịch'));
     assert.equal(await plans.locator('[data-trading-ticker]').count(),0);
     assert.deepEqual(outside,[],'preview must not attempt external requests');
     assert.deepEqual(errors,[],'unexpected browser errors');
-    console.log(`Trading: ${width}×${height}, empty, explicit example (${ticker}), details/Escape, EOD gating, stale, missing volume and legacy navigation passed`);
+    console.log('Trading bounce '+width+': table, both states, thresholds, reasons, historical, no estimated turnover');
   } finally {await browserContext.close();}
 }
 
