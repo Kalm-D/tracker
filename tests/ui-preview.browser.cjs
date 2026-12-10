@@ -26,6 +26,9 @@ const server=http.createServer((req,res)=>{
    const lab=()=>tab('#tracker140Nav [data-v2="lab"]','[data-mx-view="lab"]').click();
    const maxX=()=>page.evaluate(()=>document.documentElement.scrollWidth);
    assert.equal(await page.locator('#uiPreviewSummary').getAttribute('data-state'),'missing');
+   assert.equal(await page.locator('#settingsChildren > #trackerPreviewCsv').count(),1);
+   assert.equal(await page.locator('#tracker140Nav > #trackerPreviewCsv').count(),0);
+   assert.equal(await page.locator('#trackerPreviewCsv').isVisible(),false);
    const bell=desktop?page.locator('#v2NotifyBtn'):page.locator('#previewMobileNotify');
    await bell.click();await page.locator('#v2NotifyPanel').waitFor({state:'visible'});assert.match(await page.locator('#v2NotifyPanel').innerText(),/Chưa có thông báo/i);
    const h=await page.locator('#v2NotifyPanel').evaluate(n=>n.getBoundingClientRect().height);assert.ok(h>=100,h);
@@ -62,7 +65,15 @@ const server=http.createServer((req,res)=>{
     await page.locator('#backtestMenu button').click();
     assert.match(await page.evaluate(()=>window.__previewOutgoing),/^https:\/\/tracker-ai-free\.onrender\.com\/#backtest$/);
     assert.equal(await page.locator('#settingsChildren button.active').count(),0);
-    await page.locator('#trackerPreviewCsv').click();
+    await page.locator('#settingsToggle').click();
+    assert.equal(await page.locator('#trackerPreviewCsv').isVisible(),false);
+    await page.locator('#settingsToggle').press('Enter');
+    assert.equal(await page.locator('#trackerPreviewCsv').isVisible(),true);
+    await page.locator('#settingsChildren > #trackerPreviewCsv').click();
+    assert.equal(await page.locator('#settingsToggle').getAttribute('aria-expanded'),'true');
+    assert.equal(await page.locator('#trackerPreviewCsv').getAttribute('aria-expanded'),'true');
+    assert.equal(await page.locator('#dataCenterPanel').evaluate(n=>n===document.activeElement),true);
+
    }else{
     await page.locator('[data-mx-view="more"]').click();
     await page.getByRole('button',{name:'Nhập CSV / Data Center',exact:true}).last().click();
