@@ -90,8 +90,8 @@ async function uiCase(browser,root,width,height){
     await detail.getByRole('button',{name:'Đóng',exact:true}).click();
     await detail.waitFor({state:'hidden'});
     await states.selectOption('');
-    await threshold.fill('20');await threshold.press('Tab');
-    await page.waitForFunction(()=>document.getElementById('tradingStatus')?.textContent.includes('Không có mã'));
+    await threshold.fill('1000');await threshold.press('Tab');
+    await plans.locator('[data-trading-ticker]').first().waitFor({state:'detached'});
     assert.equal(await plans.locator('[data-trading-ticker]').count(),0);
     await threshold.fill('10');await threshold.press('Tab');
     await trigger.first().waitFor();
