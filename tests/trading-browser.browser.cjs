@@ -132,7 +132,7 @@ async function uiCase(browser,root,width,height){
     assert.equal(requested.length,21);
     assert.equal(requested[0],'ticker,exchange,date');
     assert.equal(requested.at(-1),'Z01,HOSE,2026-12-09');
-    const file=supplement.getByLabel('Tệp CSV bổ sung GTGD');
+    const file=supplement.getByLabel('Tệp bổ sung GTGD');
     assert.ok(await file.isDisabled());
     await supplement.getByRole('checkbox').check();
     const raw=sample.metrics().filter(x=>['Z01','Z03'].includes(x.ticker)).flatMap(m=>m.rows.slice(-20).map(b=>
@@ -147,6 +147,35 @@ async function uiCase(browser,root,width,height){
     await supplement.getByRole('button',{name:'Bỏ tệp GTGD'}).click();
     await page.waitForFunction(()=>document.getElementById('tradingStatus').textContent.includes('Thiếu giá trị giao dịch'));
     assert.equal(await plans.locator('[data-trading-ticker]').count(),0);
+    const fflate=require('../public/shared/fflate.min.js');
+    const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const xrow=(v,r)=>'<row r="'+r+'">'+v.map((x,i)=>'<c r="'+String.fromCharCode(65+i)+r+'" t="inlineStr"><is><t>'+x+'</t></is></c>').join('')+'</row>';
+    const rows=sample.metrics().find(m=>m.ticker==='Z01').rows.slice(-20).map(b=>
+      ['Z01',b.date.split('-').reverse().join('/'),b.volume,((b.low+b.high)/2*b.volume/1e9).toFixed(2),'9999','200']);
+    const hdr=['Mã','Ngày','Khối lượng khớp lệnh','Giá trị khớp lệnh','Khối lượng thỏa thuận','Giá trị thỏa thuận'];
+    const worksheet='<worksheet xmlns="'+ns+'"><sheetData>'+[hdr,...rows].map((r,i)=>xrow(r,i+1)).join('')+'</sheetData></worksheet>';
+    const bytes=fflate.zipSync({'xl/worksheets/sheet1.xml':fflate.strToU8(worksheet)});
+    await supplement.getByRole('checkbox').check();
+    await file.setInputFiles({name:'CafeF-test.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(bytes)});
+    await supplement.getByText('Chọn sàn của tệp Excel CafeF trước khi nạp.',{exact:true}).waitFor();
+    await supplement.getByRole('combobox',{name:'Sàn của tệp Excel CafeF'}).selectOption('HOSE');
+    await file.setInputFiles({name:'CafeF-test.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(bytes)});
+    await supplement.getByText(/CafeF .*1 mã đủ 20 phiên/).waitFor();
+    await trigger.first().waitFor();
+    assert.match(await trigger.first().locator('[data-trading-field="value20"]').innerText(),/CafeF \(làm tròn\)/);
+    await assertFits(page,width,'#tradingPanel');
+    if(process.env.CAFEF_REAL_XLSX&&width===1280){
+      const vals=await page.evaluate(data=>{
+        const parsed=TrackerMatchedTurnover.parseCafeF(new Uint8Array(data),'UPCOM',fflate,DOMParser);
+        const last=parsed.get('MSR|UPCOM|2026-12-10');
+        const sum=[...parsed].reverse().slice(-20).reduce((v,[,r])=>v+r.value,0);
+        return {size:parsed.size,last,avg:sum/20};
+      },[...fs.readFileSync(process.env.CAFEF_REAL_XLSX)]);
+      assert.equal(vals.size,22);
+      assert.deepEqual(vals.last,{value:27460000000,volume:483500,scope:'CAFEF'});
+      assert.equal(vals.avg,66287000000);
+    }
+
     assert.deepEqual(outside,[],'preview must not attempt external requests');
     assert.deepEqual(errors,[],'unexpected browser errors');
     console.log('Trading bounce '+width+': table, both states, thresholds, reasons, historical, no estimated turnover');

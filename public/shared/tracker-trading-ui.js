@@ -7,7 +7,7 @@
   const price=v=>Number.isFinite(v)?prices.format(v)+' đ':'—';
   const dateLabel=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):'—';
   const PAGE_SIZE=25;
-  let matchedBox,matchedFile,matchedReport,matchedConfirm,matchedRemove,matchedRecords=null,matchedRev=0,matchedTicket=0,matchedCache;
+  let matchedBox,matchedFile,matchedReport,matchedConfirm,matchedRemove,matchedExchange,matchedScope=null,matchedRecords=null,matchedRev=0,matchedTicket=0,matchedCache;
   let controls,method,signalFilter,liquidity,search,pager,pageText,back,next,offset=0;
   let panel,note,list,dialog,example,chart,opener,deferred,rendered,cached,activePlan,fixtures,importToggle,importLabel,approvedImport=null,showExample=false;
   const builtInSources=[
@@ -32,7 +32,7 @@
       ['TP2 (Mạnh)','tp2',live?levelPrice(p.target2,entry):'—'],
       ['Cắt lỗ (SL)','stop',live?levelPrice(p.stop,entry):'—'],
       ['R:R','rr',live&&Number.isFinite(p.rr)?ratios.format(p.rr)+':1':'—'],
-      ['GTGD (20p)','value20',Number.isFinite(p.avgValue20B)?prices.format(p.avgValue20B)+' tỷ'+(p.matchedTurnoverScope==='G1'?' · lô chẵn':''):'—']];
+      ['GTGD (20p)','value20',Number.isFinite(p.avgValue20B)?prices.format(p.avgValue20B)+' tỷ'+(p.matchedTurnoverScope==='G1'?' · lô chẵn':p.matchedTurnoverScope==='CAFEF'?' · CafeF (làm tròn)':''):'—']];
   }
   function statusText(result,input,source){
     const prefix=source!=='live'?'Dữ liệu giả lập · Không dùng để giao dịch. ':'';
@@ -48,7 +48,7 @@
     return (prefix+session+summary+coverage+exclusions+(result.reason?result.reason+' ':'')+(result.status==='historical'?'Xem lại phiên cũ · Không dùng để vào lệnh.':'')).trim();
   }
   function clearMatched(){
-    matchedTicket++;matchedRev++;matchedRecords=null;matchedCache=null;
+    matchedTicket++;matchedRev++;matchedRecords=null;matchedCache=null;matchedScope=null;
     if(matchedFile)matchedFile.value='';
     if(matchedConfirm)matchedConfirm.checked=false;
     if(matchedRemove)matchedRemove.hidden=true;
@@ -59,7 +59,13 @@
     const details=el('details',null,'trading-sources trading-matched');details.hidden=true;
     details.append(el('summary','Bổ sung GTGD khớp lệnh'));
     const schema=window.TrackerMatchedTurnover;
-    details.append(el('p','Nạp CSV GTGD khớp lô chẵn (G1), đủ 20 phiên cho mỗi mã. Tệp chỉ được đọc trong tab này, không thay nến và không gửi lên máy chủ.'));
+    details.append(el('p','Nạp Excel Lịch sử giá của CafeF hoặc CSV lô chẵn (G1), đủ 20 phiên/mã. Tệp chỉ đọc trong tab này, không thay nến và không gửi lên máy chủ.'));
+    const venue=el('label','Sàn của tệp Excel CafeF ');
+    matchedExchange=el('select');matchedExchange.setAttribute('aria-label','Sàn của tệp Excel CafeF');
+    for(const market of ['','HOSE','HNX','UPCOM']){
+      const option=el('option',market||'Chọn sàn');option.value=market;matchedExchange.append(option);
+    }
+    venue.append(matchedExchange);details.append(venue);
     details.append(el('code',schema?.HEADER));
     const exportBox=el('div',null,'trading-matched-export');
     const ticker=el('input');ticker.type='text';ticker.maxLength=3;ticker.placeholder='Mã (VD: MSR)';
@@ -80,9 +86,9 @@
     details.append(exportBox);
     const check=el('label',null,'trading-import');
     matchedConfirm=el('input');matchedConfirm.type='checkbox';
-    check.append(matchedConfirm,document.createTextNode('Tôi xác nhận đây là GTGD khớp lô chẵn từ nguồn có quyền sử dụng, không gồm thỏa thuận.'));
-    matchedFile=el('input');matchedFile.type='file';matchedFile.accept='.csv,text/csv';matchedFile.disabled=true;
-    matchedFile.setAttribute('aria-label','Tệp CSV bổ sung GTGD');matchedConfirm.onchange=()=>{matchedFile.disabled=!matchedConfirm.checked;};
+    check.append(matchedConfirm,document.createTextNode('Tôi xác nhận tệp được phép sử dụng: Excel Lịch sử giá CafeF hoặc CSV khớp lô chẵn. Không gồm thỏa thuận.'));
+    matchedFile=el('input');matchedFile.type='file';matchedFile.accept='.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';matchedFile.disabled=true;
+    matchedFile.setAttribute('aria-label','Tệp bổ sung GTGD');matchedConfirm.onchange=()=>{matchedFile.disabled=!matchedConfirm.checked;};
     matchedRemove=el('button','Bỏ tệp GTGD','btn small');matchedRemove.type='button';matchedRemove.hidden=true;
     matchedRemove.onclick=()=>{clearMatched();render();};
     matchedReport=el('p');matchedReport.setAttribute('role','status');matchedReport.className='trading-sub';
@@ -93,10 +99,12 @@
       if(!state?.rawRows?.length||state.dataMeta?.isDemo!==false)return;
       try{
         if(file.size>schema.MAX_BYTES)throw Error('Tệp GTGD vượt 8 MB.');
+        const venue=matchedExchange.value,excel=/\.xlsx$/i.test(file.name);
         const bytes=await file.arrayBuffer();
         if(ticket!==matchedTicket||state!==window.TrackerDataBridge?.getState()||!matchedConfirm.checked)return;
-        const parsed=schema.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-        matchedRecords=parsed;matchedRev++;matchedCache=null;matchedRemove.hidden=false;render();
+        const parsed=excel?schema.parseCafeF(new Uint8Array(bytes),venue,window.fflate,DOMParser):
+          schema.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+        matchedScope=excel?'CAFEF':'G1';matchedRecords=parsed;matchedRev++;matchedCache=null;matchedRemove.hidden=false;render();
       }catch(e){if(ticket===matchedTicket)matchedReport.textContent=(e.message||'Không đọc được tệp GTGD.')+(matchedRecords?' Giữ tệp hợp lệ đã nạp trước đó.':'');}
       finally{if(ticket===matchedTicket)matchedFile.value='';}
     };
@@ -214,7 +222,7 @@
       if(matchedCache?.base!==input.metrics||matchedCache?.asOf!==input.asOf||matchedCache?.revision!==matchedRev){
         matchedCache={...window.TrackerMatchedTurnover.enrich(input.metrics,input.asOf,matchedRecords),base:input.metrics,asOf:input.asOf,revision:matchedRev};
         const {complete,partial,rejected}=matchedCache;
-        matchedReport.textContent='GTGD lô chẵn: '+complete+' mã đủ 20 phiên · '+partial+' mã chưa đủ/không khớp'+
+        matchedReport.textContent=(matchedScope==='CAFEF'?'CafeF (GTGD khớp đã làm tròn, chưa rõ phạm vi lô): ':'GTGD lô chẵn: ')+complete+' mã đủ 20 phiên · '+partial+' mã chưa đủ/không khớp'+
           (rejected?' · '+rejected+' dòng lệch giá hoặc khối lượng.':'.');
       }
       input.metrics=matchedCache.metrics;
