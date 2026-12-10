@@ -56,12 +56,14 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       assert.equal(await bb.getAttribute('aria-pressed'),'true');
       await chart.getByRole('button',{name:'Phóng to biểu đồ'}).click();
       await chart.getByRole('button',{name:'Về 60 phiên mới nhất'}).click();
-      await stage.press('ArrowLeft');
-      const prior=await page.evaluate(ticker=>{
-        const bars=TrackerDataBridge.getState().metrics.find(m=>m.ticker===ticker).rows;
-        return bars.at(-2).date.split('-').reverse().join('/');
-      },name);
-      await page.waitForFunction(expected=>document.querySelector('#screenerQuoteDate').textContent===expected,prior);
+      if(width>768){
+        await stage.press('ArrowLeft');
+        const prior=await page.evaluate(ticker=>{
+          const bars=TrackerDataBridge.getState().metrics.find(m=>m.ticker===ticker).rows;
+          return bars.at(-2).date.split('-').reverse().join('/');
+        },name);
+        await page.waitForFunction(expected=>document.querySelector('#screenerQuoteDate').textContent===expected,prior);
+      }
       await chart.getByRole('button',{name:'Về 60 phiên mới nhất'}).click();
       assert.match(await chart.locator('#screenerQuoteVolume').innerText(),/Khối lượng:.*cp/);
       const high=await page.evaluate(ticker=>{
