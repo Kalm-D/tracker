@@ -235,3 +235,34 @@ html body:not(#_):not(#__) .screener-session-card h2 {
 @container (min-width:505px) {
  .screener-session-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 10px;}
 }
+
+/* Interactive day candles in the same Screener rail; retain SVG only as fallback. */
+#screenerChartPlot .screener-candle-stage {height:clamp(280px,25vw,340px);width:100%;min-width:0;}
+#screenerChartPlot :is(.screener-candle-toolbar,.screener-candle-controls) {display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:3px 0 6px;}
+#screenerChartPlot :is(.screener-candle-toolbar,.screener-candle-controls) button {min-height:30px!important;padding:4px 8px!important;font-size:.77rem!important;}
+#screenerChartPlot button[aria-pressed=true] {border-color:var(--accent-label,currentColor);background:var(--accent-soft,transparent);}
+#screenerChartPlot .screener-candle-toolbar svg,#screenerChartPlot .screener-candle-controls svg {width:auto;max-height:20px;display:inline-block}
+#screenerChartPlot :is(.screener-candle-meta,.screener-candle-hint,.screener-candle-credit) {font-size:.75rem;color:var(--text);opacity:.8;margin:4px 0;}
+.screener-session-heading {display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;}
+.screener-session-heading>div {display:flex;align-items:baseline;gap:6px;}
+html body:not(#_):not(#__) .screener-session-heading p {font-size:.74rem!important;color:var(--text)!important;opacity:.8;margin:0!important;}
+@media(max-width:768px){#screenerChartPlot .screener-candle-stage {height:270px;}}
+
+#screenerChartPlot .screener-candle-footer {display:flex;gap:4px 10px;align-items:center;flex-wrap:wrap;margin-top:5px;font-size:.73rem;color:var(--text);}
+#screenerChartPlot .screener-candle-footer a {margin-inline-start:auto;color:var(--accent-label,var(--accent,currentColor));}
+#screenerChartPlot .screener-candle-stage:focus-visible {outline:2px solid var(--accent-label,currentColor);outline-offset:2px;}
+
+html body:not(#_):not(#__) #screenerChartPlot .screener-candle-toolbar button {
+  min-height:31px!important;height:31px!important;padding:4px 8px!important;border:1px solid var(--line,var(--border))!important;
+  border-radius:7px!important;box-shadow:none!important;
+}
+html body:not(#_):not(#__) #screenerChartPlot .screener-candle-toolbar button[aria-pressed=true] {border-color:var(--accent-label,currentColor)!important;}
+html body:not(#_):not(#__) #screenerChartPlot .screener-candle-stage {overflow:hidden;border-radius:7px;}
+#screenerWorkspace #resultTableWrap {align-self:start;}
+#screenerChartPlot [data-overlay=ma20] {--screener-indicator:#64b9ff;}
+#screenerChartPlot [data-overlay=ma50] {--screener-indicator:#f5b66a;}
+#screenerChartPlot [data-overlay=bb] {--screener-indicator:#c4a2ec;}
+body.t140-soft-theme #screenerChartPlot [data-overlay=ma20] {--screener-indicator:#125eab;}
+body.t140-soft-theme #screenerChartPlot [data-overlay=ma50] {--screener-indicator:#a95d08;}
+body.t140-soft-theme #screenerChartPlot [data-overlay=bb] {--screener-indicator:#8558b0;}
+html body:not(#_):not(#__) #screenerChartPlot .screener-candle-toolbar [data-overlay][aria-pressed=true] {border-inline-start:3px solid var(--screener-indicator)!important;}

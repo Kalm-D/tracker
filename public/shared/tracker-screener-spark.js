@@ -29,15 +29,35 @@
       .sort((a,b) => a.date.localeCompare(b.date)).slice(-30);
   }
 
-  function sessionPrices(metric, day) {
-    if (!isDay(day)||!Array.isArray(metric?.rows)) return null;
-    const matches=metric.rows.filter(row=>row?.date===day&&(!row.ticker||codeOf(row)===codeOf(metric)));
-    if(matches.length!==1)return null;
-    const {open,high,low,close,volume,avgMatchedPriceVnd}=matches[0];
+  function quoteFromRow(row){
+    if(!row)return null;
+    const {open,high,low,close,volume,avgMatchedPriceVnd}=row;
     if (![open,high,low,close].every(Number.isFinite)||low<=0||low>Math.min(open,close)||high<Math.max(open,close))return null;
     const avg=volume>0&&Number.isFinite(avgMatchedPriceVnd)&&avgMatchedPriceVnd>=low&&avgMatchedPriceVnd<=high?avgMatchedPriceVnd:null;
     return {open,high,low,close,avgMatchedPriceVnd:avg};
   }
+
+  function sessionPrices(metric, day) {
+    if (!isDay(day)||!isDay(metric?.date)||day>metric.date||!Array.isArray(metric?.rows)) return null;
+    const matches=metric.rows.filter(row=>row?.date===day&&(!row.ticker||codeOf(row)===codeOf(metric)));
+    return matches.length===1?quoteFromRow(matches[0]):null;
+  }
+
+  function closedBars(metric, analysisDate) {
+    if(!isDay(metric?.date)||analysisDate&&!isDay(analysisDate)||!Array.isArray(metric.rows))return [];
+    const end=analysisDate&&analysisDate<metric.date?analysisDate:metric.date;
+    const found=new Map();
+    for(const row of metric.rows){
+      if(!isDay(row?.date)||row.date>end||row.ticker&&codeOf(row)!==codeOf(metric))continue;
+      if(found.has(row.date)){found.set(row.date,null);continue;}
+      const quote=quoteFromRow(row);
+      const volume=Number.isFinite(row.volume)&&row.volume>=0?row.volume:null;
+      found.set(row.date,quote?{date:row.date,...quote,volume}:null);
+    }
+    return [...found.values()].filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date)).slice(-500);
+  }
+
+  const labelDate=day=>isDay(day)?day.split('-').reverse().join('/'):'';
   function paintSession(quote) {
     for(const key of ['open','high','low','close','avgMatchedPriceVnd']){
       const field=byId('screenerQuickChart')?.querySelector('[data-screener-quote="'+key+'"]');
@@ -47,6 +67,9 @@
       if(key==='avgMatchedPriceVnd'&&!Number.isFinite(value))field.title='Nguồn chưa có giá khớp bình quân của phiên.';
       else field.removeAttribute('title');
     }
+    const date=byId('screenerQuoteDate'),volume=byId('screenerQuoteVolume');
+    if(date)date.textContent=labelDate(quote?.date);
+    if(volume)volume.textContent=Number.isFinite(quote?.volume)?'Khối lượng: '+f.format(quote.volume)+' cp':'';
   }
 
   function freshness(metric, options, last) {
@@ -98,18 +121,33 @@
     const select = byId('screenerChartSelect'), meta = byId('screenerChartMeta'), plot = byId('screenerChartPlot');
     if (!select || !meta || !plot) return;
     select.value = chosen;
-    const metric = entries.get(chosen), points = buildSeries(metric, options.analysisDate), last = points.at(-1);
-    const status = freshness(metric, options, last);
-    paintSession(sessionPrices(metric,last?.date));
-    const formattedDay = last?.date.split('-').reverse().join('/');
-    const delta=points.length>1?(last.close/points[0].close-1)*100:null;
-    const change=Number.isFinite(delta)?(delta>0?'+':'')+f.format(delta)+'% trong '+points.length+' phiên':'';
-    meta.textContent = [status, last ? 'Đến '+formattedDay : 'Giá đóng cửa cuối ngày',change].filter(Boolean).join(' · ');
-    if (points.length < 2) {
-      plot.textContent = chosen ? 'Chưa đủ 2 phiên giá đóng cửa hợp lệ để vẽ.' : 'Trang này không có mã để xem nhanh.';
+    const metric=entries.get(chosen), bars=closedBars(metric,options.analysisDate), last=bars.at(-1);
+    const status=freshness(metric,options,last), formattedDay=labelDate(last?.date);
+    const lookback=bars.slice(-30);
+    const delta=lookback.length>1?(last.close/lookback[0].close-1)*100:null;
+    const change=Number.isFinite(delta)?(delta>0?'+':'')+f.format(delta)+'% trong '+lookback.length+' phiên':'';
+    const description=[status,last?'Đến '+formattedDay:'Giá đóng cửa cuối ngày',change].filter(Boolean).join(' · ');
+    meta.textContent=description;
+    const chartUp=root.TrackerScreenerCandles;
+    if(!byId('screenerQuickChart')?.open||byId('screenerWorkspace')?.hidden||screen?.style.display==='none'){
+      chartUp?.clear(plot);
+      plot.replaceChildren();
+      paintSession(last);
       return;
     }
-    drawSvg(plot, points, chosen, status);
+    if(bars.length<2){
+      chartUp?.clear(plot);
+      plot.textContent=chosen?'Chưa đủ 2 nến ngày hợp lệ để vẽ.':'Trang này không có mã để xem nhanh.';
+      paintSession(last);
+      return;
+    }
+    const quoteMap=new Map(bars.map(x=>[x.date,x]));
+    const onBar=day=>paintSession(quoteMap.get(day)||last);
+    onBar();
+    if(chartUp?.render(plot,{bars,ticker:chosen,isDemo:options.isDemo,onBar}))return;
+    chartUp?.clear(plot);
+    drawSvg(plot,lookback,chosen,status);
+    meta.textContent=description+' · Đang xem dạng đường';
   }
 
   function selectTicker(ticker) {
@@ -124,8 +162,19 @@
         root.matchMedia?.('(hover: hover)')?.matches === false || (event.relatedTarget?.nodeType && trigger.contains(event.relatedTarget)))) return;
     selectTicker(String(trigger.dataset.detail || '').trim().toUpperCase());
   }
-  const boundSelect = new WeakSet();
+  const boundSelect = new WeakSet(),boundPanel=new WeakSet();
+  let screen,screenObserver;
   function bind() {
+    const panel=byId('screenerQuickChart');
+    if(panel&&!boundPanel.has(panel)){panel.addEventListener('toggle',paint);boundPanel.add(panel);}
+    const currentScreen=doc?.querySelector('.app>.grid');
+    if(currentScreen!==screen){
+      screenObserver?.disconnect();screen=currentScreen;
+      if(screen&&root.MutationObserver){
+        screenObserver=new root.MutationObserver(paint);
+        screenObserver.observe(screen,{attributes:true,attributeFilter:['style']});
+      }
+    }
     const target = byId('resultBody');
     if (target !== table) {
       table?.removeEventListener('pointerover', hoverOrFocus);
@@ -168,5 +217,5 @@
     paint();
   }
   function clear() { update([]); }
-  return { buildSeries, sessionPrices, freshness, update, clear };
+  return { buildSeries, closedBars, sessionPrices, freshness, update, clear };
 });

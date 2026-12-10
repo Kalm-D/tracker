@@ -9,13 +9,13 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
   try{
-    for(const [width,height,theme] of [[1834,766,'soft'],[1280,800,'dark'],[1190,790,'soft'],[768,850,'soft'],[390,844,'soft']]){
-      const page=await browser.newPage({viewport:{width,height}}),errors=[];
+    for(const [width,height,theme] of [[1834,900,'soft'],[1280,800,'dark'],[1190,790,'soft'],[768,850,'soft'],[390,844,'soft']]){
+      const page=await browser.newPage({viewport:{width,height},hasTouch:width<=768}),errors=[],outside=[];
       page.on('pageerror',e=>errors.push(e.message));
       await page.addInitScript(mode => localStorage.setItem('tracker140_theme',JSON.stringify(mode)),theme);
       await page.route('**/*',async r=>{
         const u=new URL(r.request().url());
-        if(u.origin!==origin)return r.abort();
+        if(u.origin!==origin){outside.push(u.href);return r.abort();}
         const p=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));
         if(!p.startsWith(root+path.sep)||!fs.existsSync(p)||!fs.statSync(p).isFile())return r.fulfill({status:404});
         return r.fulfill({path:p,contentType:types[path.extname(p).slice(1)]});
@@ -27,12 +27,18 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       const child=page.locator('#resultBody tr').first();
       await child.getByRole('button',{name:/^[A-Z0-9]{3}$/}).waitFor();
       assert.equal(await child.locator('td:visible').count(),7);
-      const chart=page.locator('#screenerQuickChart'),svg=chart.locator('svg polyline'),select=chart.getByRole('combobox');
+      const chart=page.locator('#screenerQuickChart'),stage=chart.locator('.screener-candle-stage'),select=chart.getByRole('combobox');
       await chart.waitFor();
       const wide=width>=1190;
       assert.equal(await chart.evaluate(n=>n.open),wide);
       if(!wide)await chart.locator('summary').click();
-      await svg.waitFor();
+      await stage.locator('canvas').first().waitFor();
+      assert.ok(await stage.locator('canvas').count()>=6,'price and volume each have a chart pane');
+      assert.ok(await stage.evaluate(n=>{
+        const table=n.querySelector('table'),box=n.getBoundingClientRect(),cb=table?.getBoundingClientRect();
+        const axes=[...n.querySelectorAll('table tr>td:last-child')].filter(td=>td.querySelector('canvas')&&td.getBoundingClientRect().width>18);
+        return cb&&cb.width<=box.width+1&&cb.height<=box.height+1&&axes.length>=2&&axes.every(td=>{const r=td.getBoundingClientRect();return r.right<=box.right+1&&r.left>=box.left+box.width/2;});
+      }),'price and volume axes must both be inside the right edge');
       assert.match(await chart.locator('#screenerChartMeta').innerText(),/DỮ LIỆU MẪU.*Đến 09\/12\/2026.*phiên/);
       const tickers=page.locator('#resultBody .compact-ticker'),second=tickers.nth(1);
       const name=await second.getAttribute('data-detail');
@@ -40,7 +46,23 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
         await second.hover();
         await page.waitForFunction(expected=>document.querySelector('#screenerChartSelect')?.value===expected,name);
       }else await select.selectOption(name);
-      assert.match(await chart.locator('svg').getAttribute('aria-label'),new RegExp(name));
+      await stage.locator('canvas').first().waitFor();
+      assert.match(await stage.getAttribute('aria-label'),new RegExp(name));
+      const ma20=chart.getByRole('button',{name:'MA20',exact:true});
+      const ma50=chart.getByRole('button',{name:'MA50',exact:true}),bb=chart.getByRole('button',{name:'BB (20, 2)',exact:true});
+      assert.equal(await ma20.getAttribute('aria-pressed'),'true');
+      await ma50.click();await bb.click();
+      assert.equal(await ma50.getAttribute('aria-pressed'),'true');
+      assert.equal(await bb.getAttribute('aria-pressed'),'true');
+      await chart.getByRole('button',{name:'Phóng to biểu đồ'}).click();
+      await stage.press('ArrowLeft');
+      const prior=await page.evaluate(ticker=>{
+        const bars=TrackerDataBridge.getState().metrics.find(m=>m.ticker===ticker).rows;
+        return bars.at(-2).date.split('-').reverse().join('/');
+      },name);
+      await page.waitForFunction(expected=>document.querySelector('#screenerQuoteDate').textContent===expected,prior);
+      await chart.getByRole('button',{name:'Về 60 phiên mới nhất'}).click();
+      assert.match(await chart.locator('#screenerQuoteVolume').innerText(),/Khối lượng:.*cp/);
       const high=await page.evaluate(ticker=>{
         const bars=TrackerDataBridge.getState().metrics.find(m=>m.ticker===ticker).rows;
         return new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2}).format(bars.at(-1).high)+' đ';
@@ -50,7 +72,7 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       assert.equal(await chart.locator('[data-screener-quote=avgMatchedPriceVnd]').innerText(),'Chưa có dữ liệu');
       const workspace=await page.locator('#screenerWorkspace').evaluate(w=>{
         const c=w.querySelector('#screenerQuickChart').getBoundingClientRect(),t=w.querySelector('#resultTableWrap').getBoundingClientRect();
-        const svg=w.querySelector('#screenerChartPlot svg').getBoundingClientRect();
+        const svg=w.querySelector('.screener-candle-stage').getBoundingClientRect();
         const table=w.querySelector('#resultTableWrap');
         const head=table.querySelector('th[data-sort=ticker]').getBoundingClientRect();
         return {left:c.left,right:t.right,top:c.top,tableTop:t.top,chartWidth:c.width,tableWidth:t.width,
@@ -99,7 +121,8 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       await page.locator('#resultBody [data-watch]').getByText('Bỏ lưu',{exact:true}).first().waitFor();
       await page.locator('#resultBody tr').first().locator('.compact-ticker').press('Enter');
       await page.locator('#t140-v2lab.active').waitFor();
-      assert.deepEqual(errors,[]);
+      await stage.waitFor({state:'detached'});
+      assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
       console.log('Flat screener layout PASS',width,theme,geo.height);
       await page.close();
     }

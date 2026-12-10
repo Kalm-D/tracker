@@ -54,3 +54,13 @@ test('quote uses OHLC of the exact plotted day and never substitutes close or an
   assert.equal(sessionPrices({...metric,rows:[{...later,volume:0}]},day(9)).avgMatchedPriceVnd,null);
   assert.equal(sessionPrices({...metric,rows:[later,{...later,high:21950}]},day(9)),null);
 });
+
+test('interactive daily bars retain real OHLCV, cap at analysis date and reject ambiguous bars', () => {
+  const {closedBars}=require('../public/shared/tracker-screener-spark.js');
+  const sample=(date,volume)=>({ticker:'AAA',date,open:10000,low:9500,high:11100,close:10800,volume});
+  const rows=[sample(day(2),1000),sample(day(3),2020),sample(day(3),2070),sample(day(4),null),sample(day(5),3000)];
+  const bars=closedBars({ticker:'AAA',date:day(5),rows},day(4));
+  assert.deepEqual(bars.map(b=>[b.date,b.open,b.low,b.high,b.close,b.volume]),[
+    [day(2),10000,9500,11100,10800,1000],[day(4),10000,9500,11100,10800,null]
+  ]);
+});

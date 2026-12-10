@@ -6282,7 +6282,10 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
                   <div id="screenerChartPlot"></div>
                   <p id="screenerChartMeta"></p>
                   <section class="screener-session-card" aria-label="Giá của phiên đang xem">
-                    <h2>Giá phiên</h2>
+                    <div class="screener-session-heading">
+                      <div><h2>Giá phiên</h2><p id="screenerQuoteDate"></p></div>
+                      <p id="screenerQuoteVolume"></p>
+                    </div>
                     <dl class="screener-session-grid">
                       <div><dt>Mở cửa</dt><dd data-screener-quote="open">—</dd></div>
                       <div><dt>Đóng cửa</dt><dd data-screener-quote="close">—</dd></div>
@@ -11651,17 +11654,19 @@ if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
 <script src="./shared/watchlist-alerts.js"></script>
 <script src="./shared/watchlist-alerts-ui.js"></script>
 <link rel="stylesheet" href="./shared/ui-preview-nav.css?v=20261210">
-<link rel="stylesheet" href="./shared/tracker-compact.css?v=5">
+<link rel="stylesheet" href="./shared/tracker-compact.css?v=6">
 <link rel="stylesheet" href="./shared/tracker-compact-market.css?v=2">
 <link rel="stylesheet" href="./shared/tracker-compact-lab.css?v=2">
 <link rel="stylesheet" href="./shared/tracker-trading.css?v=1">
 <script src="./shared/tracker-trading-engine.js?v=1" defer></script>
 <script src="./shared/tracker-trading-ui.js?v=1" defer></script>
 <script src="./shared/tracker-compact.js?v=4" defer></script>
-<script src="./shared/tracker-screener-spark.js?v=2" defer></script>
+<script src="./shared/tracker-screener-indicators.js?v=1" defer></script>
+<script src="./shared/tracker-screener-candles.js?v=1" defer></script>
+<script src="./shared/tracker-screener-spark.js?v=3" defer></script>
 <link rel="stylesheet" href="./shared/ui-preview-fixes.css?v=20261210">
 <link rel="stylesheet" href="./shared/ui-preview-onboarding.css?v=20261210">
-<link rel="stylesheet" href="./shared/ui-preview-chart.css?v=20261210">
+<link rel="stylesheet" href="./shared/ui-preview-chart.css?v=20261210-candles">
 <script src="./shared/ui-preview-fixes.js?v=20261210" defer></script>
 <script src="./shared/ui-preview-onboarding.js?v=20261210b" defer></script>
 <script>

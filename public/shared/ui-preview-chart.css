@@ -15,17 +15,17 @@
   .ui-preview-chart-controls button { min-height: 44px; }
 }
 /* Legacy Tracker paints every canvas; the library's top canvas must stay transparent. */
-body.tracker-app-v127:not(.t140-soft-theme) .ui-preview-chart-canvas canvas {
+body.tracker-app-v127:not(.t140-soft-theme) :is(.ui-preview-chart-canvas,.screener-candle-stage) canvas {
   background:transparent!important;
   border-color:transparent!important;
 }
 /* Lightweight Charts uses an internal table, not the application's quote table. */
-body:not(#_):not(#__) .ui-preview-chart-canvas table {
+body:not(#_):not(#__) :is(.ui-preview-chart-canvas,.screener-candle-stage) table {
   width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important;
   border-collapse:collapse!important;border-spacing:0!important;margin:0!important;
 }
-body:not(#_):not(#__) .ui-preview-chart-canvas :is(tr,td) {
+body:not(#_):not(#__) :is(.ui-preview-chart-canvas,.screener-candle-stage) :is(tr,td) {
   padding:0!important;min-width:0!important;border:0!important;background:transparent!important;
 }
 /* The left scale is disabled. Do not split unused width equally with the right scale. */
-body:not(#_):not(#__) .ui-preview-chart-canvas tr > td:first-child:not([colspan]) {width:0!important;}
+body:not(#_):not(#__) :is(.ui-preview-chart-canvas,.screener-candle-stage) tr > td:first-child:not([colspan]) {width:0!important;}
