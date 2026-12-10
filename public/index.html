@@ -6348,16 +6348,20 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
   </div>
   <div id="toast" class="toast"></div>
 
-  <script src="./shared/data-quality.js"></script>
+  <script src="./shared/trading-calendar-vn.js?v=quant-20261210"></script>
+  <script src="./shared/data-quality.js?v=quant-20261210"></script>
+  <script src="./shared/tracker-file-pipeline.js?v=quant-20261210"></script>
+  <script src="./shared/tracker-worker-client.js?v=quant-20261210"></script>
+  <script src="./shared/source-incremental.js?v=quant-20261210" defer></script>
   <script src="./shared/watchlist-data.js"></script>
   <script src="./shared/data-status.js" defer></script>
-  <script src="./shared/tracker-engine.js"></script>
+  <script src="./shared/tracker-engine.js?v=quant-20261210"></script>
   <script src="./vendor/lightweight-charts-5.0.9/lightweight-charts.standalone.production.js" defer></script>
   <script src="./shared/ui-preview-chart.js?v=20261210" defer></script>
   <script src="./shared/trading-plan.js"></script>
   <link rel="stylesheet" href="./shared/trading-plan.css">
   <script src="./shared/period-rankings.js?v=2"></script>
-  <script src="./shared/analysis-context.js"></script>
+  <script src="./shared/analysis-context.js?v=quant-20261210"></script>
   <script>
     "use strict";
 
@@ -6415,6 +6419,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
 
     const stageMeta = [
       ["topRanked", "A+ / A Tracker", "Điểm tổng hợp cao nhất"],
+      ...(window.TRACKER_QUANT_ENABLED ? [["ipoWatch", "IPO Watch", "65–209 phiên, không xếp chung Stage 2"]] : []),
       ["regimeBest", "Phù hợp Regime", "Setup khớp môi trường hiện tại"],
       ["riskReady", "Risk hợp lệ", "Có stop/risk đủ đẹp"],
       ["liquidity", "Thanh khoản", "Đủ điều kiện giao dịch"],
@@ -6459,7 +6464,11 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     }
 
     function settings() {
-      return {
+      const config={
+        ...(window.TRACKER_QUANT_ENABLED && $("quantProfile")?.value!=="legacy" ? {
+          engineVersion:TrackerEngine.QUANT_VERSION, rsMode:$("quantRsMode")?.value || "absolute",
+          scoreMode:$("quantScoreMode")?.value || "regime"
+        } : {}),
         minValueB: Number($("minValueB").value),
         minVol: Number($("minVol").value),
         minPrice: Number($("minPrice").value),
@@ -6474,6 +6483,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         nearPivotPct: Number($("nearPivotPct").value),
         breakVolMultiple: Number($("breakVolMultiple").value)
       };
+      return config;
     }
 
     function updateSettings() {
@@ -6718,13 +6728,28 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       catch (_) { return null; }
     }
 
+    function fileProgress(message) {
+      if($("quantProgress"))$("quantProgress").textContent=message;
+    }
+
+    async function parseTrackerCsv(file,signal) {
+      if(file.size>64*1024*1024)throw Error("CSV vượt 64 MiB.");
+      fileProgress("Đang đọc CSV…");
+      return TrackerWorkerClient.run("csv",{blob:file},async (p,tick)=>TrackerFilePipeline.parseCsvBytes(await p.blob.arrayBuffer(),percent=>tick?.({phase:"parsing",percent})),{signal,onProgress:e=>fileProgress(e.phase==="preparing"?"Đang chuẩn bị bảng kết quả…":"Đang đọc CSV… "+(Number.isFinite(e.percent)?e.percent+"%":""))});
+    }
+
     async function loadDataCenterSlot(slot, file) {
       if (!file) return;
-      const expected = exchangeSlotKey(slot);
+      const expected = exchangeSlotKey(slot),uploads=state.slotUploads ||= new Map();
+      uploads.get(expected)?.abort();
+      const controller=new AbortController();
+      uploads.set(expected,controller);
       setDataCenterProgress(12);
-      const text = await file.text();
+      let rows;
+      try{rows=await parseTrackerCsv(file,controller.signal);}
+      catch(error){if(!controller.signal.aborted){fileProgress(error.message);toast(error.message);setDataCenterProgress(0);}return;}
+      if(controller.signal.aborted)return;
       setDataCenterProgress(34);
-      let rows = parseCsv(text);
       if (!rows.length) {
         toast(`Không đọc được CSV ${expected}. Kiểm tra lại tên cột dữ liệu.`);
         return;
@@ -6741,36 +6766,31 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       };
       saveDataCenterCache();
       setDataCenterProgress(82);
-      mergeDataCenterRows(true);
+      await mergeDataCenterRows(true);
+      if(controller.signal.aborted)return;
       setDataCenterProgress(100);
       setTimeout(() => setDataCenterProgress(0), 500);
       toast(`Đã nạp ${expected}: ${rows.length.toLocaleString("vi-VN")} dòng từ ${file.name}.`);
     }
 
-    function mergeDataCenterRows(autoRun = true) {
+    async function mergeDataCenterRows(autoRun = true) {
+      state.mergeController?.abort();
+      const controller=new AbortController();state.mergeController=controller;
+      const oldInput=state.rawRows;
+      const stillCurrent=()=>!controller.signal.aborted&&state.rawRows===oldInput;
       const loaded = ["HOSE","HNX","UPCOM"].map(s => state.dataCenter.slots[s]).filter(Boolean);
       if (!loaded.length) {
         renderDataCenter();
         return [];
       }
 
-      const seen = new Map();
-      let duplicateAcross = 0;
-      let sourceRows = 0;
-      for (const slot of loaded) {
-        for (const row of slot.rows) {
-          sourceRows++;
-          const key = `${row.ticker}|${row.date}`;
-          if (seen.has(key)) duplicateAcross++;
-          seen.set(key, row); // giữ dòng mới nhất theo thứ tự slot đã load, xử lý trùng VNINDEX hoặc ticker+date
-        }
-      }
-
-      const merged = [...seen.values()].sort((a,b) => (a.ticker === b.ticker ? a.date.localeCompare(b.date) : a.ticker.localeCompare(b.ticker)));
-      const series = buildSeries(merged);
-      const tickers = [...series.keys()];
-      const dates = merged.map(r => r.date).filter(Boolean).sort();
-      const latestDate = dates.at(-1) || "—";
+      let result;
+      try{
+        fileProgress("Đang ghép và khử trùng CSV…");
+        result=await TrackerWorkerClient.run("merge",{slots:loaded.map(x=>x.rows)},p=>TrackerFilePipeline.merge(p.slots),{signal:controller.signal,onProgress:e=>fileProgress("Đang ghép CSV… "+(Number.isFinite(e.percent)?e.percent+"%":""))});
+      }catch(error){if(stillCurrent()){fileProgress(error.message);toast(error.message);}return [];}
+      if(!stillCurrent())return [];
+      const {rows:merged,sourceRows,duplicateAcross,latestDate,tickers}=result;
       const exchangesLoaded = loaded.map(x => x.slot);
       const stockTickers = tickers.filter(t => isPlainStockTicker(t));
       const invalidTickers = tickers.filter(t => !isPlainStockTicker(t) && !isBenchmarkOrIndexTicker(t));
@@ -6805,6 +6825,9 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     }
 
     function clearDataCenter() {
+      state.quantController?.abort();state.mergeController?.abort();state.totalUpload?.abort();
+      state.slotUploads?.forEach(c=>c.abort());state.corporateWarnings=[];
+      fileProgress("Đã xóa dữ liệu đang dùng.");
       state.dataCenter = {
         slots: { HOSE: null, HNX: null, UPCOM: null },
         lastMerge: null
@@ -6995,6 +7018,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     }
 
     function rebuildPipelineForActiveQuality() {
+      if(typeof window!=="undefined" && window.TRACKER_QUANT_ENABLED) {void runQuantAnalysis();return;}
       const cfg=settings(),full=state.fullSeries||buildSeries(state.rawRows),benchmark=full.get(cfg.benchmarkTicker)||[];
       let asOf=state.quality?.standardDate;
       if(state.activeQualityGroup==='d1')asOf=benchmark.filter(r=>r.date<asOf).at(-1)?.date;
@@ -7020,6 +7044,51 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       window.dispatchEvent(new CustomEvent('tracker-data-status'));
     }
 
+    async function runQuantAnalysis() {
+      state.quantController?.abort();
+      const controller=new AbortController(),input=state.rawRows,full=state.fullSeries,group=state.activeQualityGroup;
+      state.quantController=controller;
+      const current=()=>!controller.signal.aborted && state.rawRows===input && state.activeQualityGroup===group;
+      const progress=(message)=>{
+        if(!current())return;
+        const el=$("quantProgress");if(el)el.textContent=message;
+      };
+      const cfg=settings(),benchmark=full.get(cfg.benchmarkTicker)||[];
+      let asOf=state.quality?.standardDate;
+      if(group==="d1")asOf=benchmark.filter(r=>r.date<asOf).at(-1)?.date;
+      // Không giữ điểm của lượt cũ trong khi lượt mới đang tính.
+      state.analysisError=null;state.analysisContext=null;state.metrics=[];state.series=new Map();state.filteredRows=[];buildStages();
+      progress("Đang kiểm tra dữ liệu và tính chỉ báo…");
+      try{
+        const run=(task,payload,fallback)=>TrackerWorkerClient.run(task,payload,fallback,{signal:controller.signal,onProgress:e=>progress(task==="analyze"?"Đang tính chỉ báo… "+(Number.isFinite(e?.percent)?e.percent+"%":""):"Đang kiểm tra bước nhảy giá…")});
+        let flags=[];
+        if(!state.dataMeta?.isDemo && cfg.engineVersion===TrackerEngine.QUANT_VERSION){
+          const options={meta:state.dataMeta};
+          flags=await run('quality-warnings',{rows:input,options},p=>TrackerDataQuality.detectCorporateActionWarnings(p.rows,p.options));
+          if(!current())return;
+        }
+        const result=TrackerAnalysisContext.build(full,{settings:cfg,asOf,snapshotId:state.dataMeta?.snapshotId,today:TrackerDataQuality.clock().today,corporateWarnings:flags});
+        if(result.context.snapshotId && globalThis.crypto?.subtle){
+          const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(result.context.contextKey));
+          if(!current())return;
+          result.context.cohortId="sha256:"+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("");
+        }
+        const payload={series:result.series,cfg,quality:result.quality};
+        const out=await run('analyze',payload,p=>TrackerFilePipeline.analyze(p,TrackerEngine));
+        if(!current())return;
+        state.analysisContext=result.context;state.series=result.series;state.filteredRows=[...result.series.values()].flat();
+        state.corporateWarnings=flags.filter(f=>f.date<=result.context.asOf);
+        if(group!=="d1")state.latestAnalysisCount=result.context.coverage.eligible;
+        state.metrics=out.metrics;buildStages(out.regime);
+        progress("Đã tính xong · "+(cfg.engineVersion?(window.TRACKER_UI_PORTABLE?"Quant thử nghiệm":"Quant v2"):(window.TRACKER_UI_PORTABLE?"Công thức hiện tại":"Công thức cũ"))+" · "+state.metrics.length+" mã.");
+      }catch(error){
+        if(!current())return;
+        state.analysisError=error.message;state.corporateWarnings=[];state.metrics=[];buildStages();progress("Không phân tích được: "+error.message);
+      }
+      if(!current())return;
+      renderAll();window.dispatchEvent(new CustomEvent('tracker-data-status'));
+    }
+
     function referenceMetric(ticker) {
       const rows=(state.fullSeries?.get(ticker)||[]).filter(r=>!state.analysisContext?.asOf||r.date<=state.analysisContext.asOf),last=rows.at(-1);
       if(!last||!TrackerEngine.isPlainStockTicker(ticker))return null;
@@ -7032,7 +7101,10 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       if(!ticker)return;
       if($("modalBackdrop").style.display!=="flex")delete $("tradingPlan").dataset.planKey;
       const rows=state.fullSeries.get(ticker)||[];
-      TrackerTradingPlan.mount($("tradingPlan"),{ticker,rows,asOf:state.analysisContext?.asOf||rows.at(-1)?.date,meta:state.dataMeta||{},now:new Date(),settings:settings(),dataStatus:state.dataQuality?.status});
+      if(window.TRACKER_QUANT_ENABLED && !state.analysisContext && state.quantController && !state.analysisError){delete $("tradingPlan").dataset.planKey;$("tradingPlan").textContent="Đang kiểm tra dữ liệu…";return;}
+      const flagged=state.analysisContext?.excluded.some(x=>x.ticker===ticker&&x.reason==='SUSPECT_UNADJUSTED_SPLIT_OR_DIVIDEND');
+      if(flagged){delete $("tradingPlan").dataset.planKey;$("tradingPlan").textContent="Tạm ẩn kế hoạch giao dịch: cần xác minh bước nhảy giá.";return;}
+      TrackerTradingPlan.mount($("tradingPlan"),{ticker,rows,asOf:state.analysisContext?.asOf||rows.at(-1)?.date,meta:state.dataMeta||{},now:new Date(),settings:{...settings(),engineVersion:undefined},dataStatus:state.dataQuality?.status});
     }
     window.addEventListener('tracker-data-status',()=>{if($("modalBackdrop").style.display==='flex')refreshTradingPlan();});
     setInterval(()=>{if($("modalBackdrop").style.display==='flex')refreshTradingPlan();},60000);
@@ -7072,16 +7144,16 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     }
 
     function buildStages() {
-      const m = state.metrics;
-      const regime = m.length?computeMarketRegime(state.series.get(settings().benchmarkTicker), m):computeMarketRegime(null, []);
+      const regimeReady=arguments[0],m = state.metrics, cfg=settings();
+      const regime = regimeReady || (m.length?computeMarketRegime(state.series.get(cfg.benchmarkTicker), m,cfg):computeMarketRegime(null, [],cfg));
       state.marketRegime = regime;
-      applyCompositeScores(m, regime);
+      if(!regimeReady) applyCompositeScores(m, regime);
 
       state.stages = {
         topRanked: m.filter(x => ["A+", "A"].includes(x.trackerGrade) && !x.avoidPass && !x.distributionPass),
         regimeBest: m.filter(x => x.marketFitScore >= 70 && x.trackerScore >= 55 && !x.avoidPass),
         riskReady: m.filter(x => x.riskScore >= 70 && x.liquidityPass && x.setupScore >= 40),
-        liquidity: m.filter(x => x.liquidityPass),
+        liquidity: m.filter(x => x.liquidityPass && x.historyTier!=="short"),
         trend: m.filter(x => x.liquidityPass && x.trendPass),
         leader: m.filter(x => x.leaderPass),
         early: m.filter(x => x.earlyPass),
@@ -7093,9 +7165,10 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         donchian: m.filter(x => x.donchianPass || x.darvasPass),
         survivor: m.filter(x => x.survivorPass),
         distribution: m.filter(x => x.distributionPass),
-        avoid: m.filter(x => x.avoidPass || x.riskScore < 35),
+        avoid: m.filter(x => x.historyTier!=="short" && (x.avoidPass || x.riskScore < 35)),
         watchlist: m.filter(x => state.watchlist.has(x.ticker))
       };
+      if(window.TRACKER_QUANT_ENABLED)state.stages.ipoWatch=m.filter(x=>x.historyTier==="short");
     }
 
     function renderAll() {
@@ -7223,6 +7296,10 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       if ((c.stale || 0) > 0) warnings.push(`${c.stale} mã bị trễ trên 5 phiên. Chỉ nên dùng để kiểm tra dữ liệu, không xác nhận tín hiệu mới.`);
       if ((c.d2to5 || 0) > 0) warnings.push(`${c.d2to5} mã trễ 2–5 phiên: chỉ tra cứu dữ liệu gốc, không dùng để xác nhận tín hiệu mới.`);
       if(state.analysisContext)warnings.push(state.analysisContext.marketLimitation);
+      if(state.corporateWarnings?.length){
+        const flags=state.corporateWarnings;
+        warnings.push("Nghi bước nhảy giá chưa điều chỉnh ("+flags.length+" sự kiện). Không tự sửa OHLCV; mã bị cách ly khỏi điểm nếu nằm trong cửa sổ kiểm tra. Ví dụ: "+flags.slice(0,8).map(f=>f.ticker+" "+f.date+" ("+fmtPct(f.changePct ?? f.returnPct ?? f.change)+")").join(", ")+".");
+      }
       $("qualityNotes").innerHTML = warnings.length ? warnings.map(w => `• ${escapeHtml(w)}`).join("<br>") : "Dữ liệu đạt yêu cầu đồng nhất ngày theo nhóm đang chọn.";
 
       if (!state.qualityView) {
@@ -7482,7 +7559,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       const regime = state.marketRegime || computeMarketRegime(state.series.get(settings().benchmarkTicker), state.metrics);
       state.selectedTicker = ticker;
       $("modalTitle").textContent = `${x.ticker} — ${x.exchange}`;
-      $("modalSubtitle").textContent = `${x.sector} • dữ liệu tới ${x.date} • Regime: ${regime.label}`;
+      $("modalSubtitle").textContent = `${x.sector} • dữ liệu tới ${x.date} • Regime: ${regime.label}${x.historyTier==="short"?" • IPO Watch":""}`;
       $("modalWatchBtn").textContent = state.watchlist.has(ticker) ? "Bỏ khỏi Watchlist" : "Thêm Watchlist";
       $("detailFacts").innerHTML = [
         ["Giá", fmtPrice(x.close)],
@@ -7500,6 +7577,14 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         ["Setup list", x.setupList || "—"],
         ["RS 3M / 6M", `${fmtPct(x.rs3m)} / ${fmtPct(x.rs6m)}`],
         ["RSI(2)", Number.isFinite(x.rsi2) ? fmtNum(x.rsi2, 1) : "—"],
+        ...(window.TRACKER_QUANT_ENABLED ? [
+          ["Lịch sử", x.historyTier==="short"?"IPO Watch · không tính Stage 2":"Nhóm dài hạn"],
+          ["RSI(14)", fmtNum(x.rsi14)],["MA20 / MA50",fmtPrice(x.m20)+" / "+fmtPrice(x.m50)],
+          ...(x.historyTier==="short" ? [["Phân vị RS trong nhóm IPO",fmtNum(x.rsShortPercentile,0)]] : []),
+          ["RS điều chỉnh biến động",fmtNum(x.riskAdjustedRs,2)],
+          ["Hồ sơ điểm",x.scoreProfile||"—"],
+          ["Cơ sở mục tiêu", x.targetBasis||"—"],["Rủi ro (số ATR)",fmtNum(x.atrRiskMultiple,2)],["Target 2",fmtPrice(x.target2)]
+        ] : []),
         ["ATR(14)", Number.isFinite(x.atrPct) ? fmtPct(x.atrPct, 1) : "—"],
         ["Pivot", fmtPrice(x.pivot)],
         ["Stop đề xuất", fmtPrice(x.stop)],
@@ -7516,6 +7601,24 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         <p style="margin-top:8px;">Full Engine: Grade <b>${escapeHtml(x.trackerGrade || "—")}</b> | Tracker Score <b>${Number.isFinite(x.trackerScore) ? x.trackerScore : "—"}</b> | Market Fit <b>${Number.isFinite(x.marketFitScore) ? x.marketFitScore : "—"}</b> | Risk Score <b>${Number.isFinite(x.riskScore) ? x.riskScore : "—"}</b>.</p>
         <p style="margin-top:8px;">Kết luận hệ thống: <b>${escapeHtml(x.trackerAction || "—")}</b>. ${allowed ? "Setup đang khớp môi trường và có risk tương đối chấp nhận." : "Chưa đủ điều kiện để xem là setup ưu tiên; cần chờ xác nhận hoặc risk đẹp hơn."}</p>
         <p style="margin-top:8px;">Điểm và tín hiệu chỉ dùng tập đủ dữ liệu cùng kỳ của phiên đang chọn; mã thiếu kỳ được giữ để tra cứu. Tracker chỉ hỗ trợ lọc và xếp hạng, không phải khuyến nghị mua/bán tự động.</p>`;
+      if(window.TRACKER_QUANT_ENABLED && settings().engineVersion===TrackerEngine.QUANT_VERSION){
+        if(x.historyTier==="short")$("detailNotes").textContent="IPO Watch chỉ tham khảo RS 3 tháng, trung bình giá và thanh khoản; không có điểm Stage 2 hay tín hiệu dài hạn.";
+        else if(TrackerEngine.positionSizing && Number.isFinite(x.stop)){
+          const panel=document.createElement("section"),title=document.createElement("h3");
+          title.textContent="Ước tính quy mô vị thế (không gửi lệnh)";panel.append(title);
+          const entry=x.entry ?? x.pivot;
+          for(const [name,id,value] of [["NAV (đồng)","quantNav",""],["Rủi ro mỗi lệnh (%)","quantRisk","1"]]){
+            const label=document.createElement("label"),input=document.createElement("input");
+            label.textContent=name+" "; input.id=id;input.type="number";input.min="0";input.step=id==="quantRisk"?"0.1":"100";input.value=value;label.append(input);panel.append(label,document.createElement("br"));
+          }
+          const output=document.createElement("output");output.setAttribute("role","status");output.textContent="Nhập NAV. Không lưu thông tin này.";panel.append(output);
+          panel.addEventListener("input",()=>{
+            const plan=TrackerEngine.positionSizing({accountNav:Number($("quantNav").value),riskPerTradePct:Number($("quantRisk").value)/100,entry,stop:x.stop,avgVol20:x.avgVol20});
+            output.textContent=plan && Number.isFinite(plan.suggestedShares)?`${fmtNum(plan.suggestedShares,0)} CP · ${fmtPrice(plan.positionValue)}đ (giá tính ${fmtPrice(entry)}đ; chưa gồm phí/trượt giá)${plan.liquidityWarning?" · Cảnh báo trên 5% KL TB20":""}`:"Chưa đủ NAV, giá vào và stop hợp lệ.";
+          });
+          $("detailNotes").append(panel);
+        }
+      }
       refreshTradingPlan();
       $("modalBackdrop").style.display = "flex";
       setTimeout(() => drawChart(x), 20);
@@ -7672,13 +7775,11 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       return d.toISOString().slice(0, 10);
     }
 
-    async function fetchJsonAny(urls, signal) {
+    async function fetchJsonAny(urls, signal, source) {
       let lastError = null;
       for (const url of urls) {
         try {
-          const res = await fetch(url, { signal, headers: { "Accept": "application/json" } });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return await res.json();
+          return await source.json(url,signal);
         } catch (err) {
           lastError = err;
         }
@@ -7705,9 +7806,9 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       return { ticker, exchange, sector };
     }
 
-    async function fetchTickerUniverse(provider, signal) {
+    async function fetchTickerUniverse(provider, signal, source) {
       try {
-        const payload = await fetchJsonAny(provider.stockListUrls, signal);
+        const payload = await fetchJsonAny(provider.stockListUrls, signal, source);
         const list = extractArray(payload).map(normalizeUniverseItem).filter(Boolean);
         const seen = new Set();
         const clean = [];
@@ -7725,8 +7826,8 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       return FALLBACK_TICKERS.filter(x => x.ticker !== "VNINDEX");
     }
 
-    async function fetchHistoryForTicker(provider, info, fromDate, pageSize, signal) {
-      const payload = await fetchJsonAny(provider.priceUrls(info.ticker, fromDate, pageSize), signal);
+    async function fetchHistoryForTicker(provider, info, fromDate, pageSize, signal, source) {
+      const payload = await fetchJsonAny(provider.priceUrls(info.ticker, fromDate, pageSize), signal, source);
       const items = extractArray(payload);
       const rows = items.map(item => normalizeProviderPriceRow(item, info)).filter(Boolean);
       return adjustPriceScale(rows, info.ticker);
@@ -7836,6 +7937,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
 
     async function updateFromFreeSource() {
       if(window.TRACKER_PERSONAL_WEB){toast("Nhập tệp mới trong Dữ liệu cá nhân để cập nhật.");return;}
+      if(window.TRACKER_UI_PORTABLE || window.TRACKER_PRIVATE_MARKET_WEB || !window.TRACKER_VNDIRECT_SOURCE_APPROVED){toast("VNDIRECT chưa được xác minh quyền sử dụng; không gọi nguồn.");return;}
       if (state.isUpdating) return;
       const us = updateSettings();
       const provider = PROVIDERS[us.provider] || PROVIDERS.vndirect;
@@ -7844,10 +7946,14 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       const calendarDays = Math.ceil(us.historySessions * 1.7 + 45);
       const fromDate = dateDaysAgo(calendarDays);
       const pageSize = Math.max(500, Math.ceil(us.historySessions * 2.2));
+      const source=state.vndirectCache ||= TrackerSourceIncremental.create({rightsVerified:true,fetcher:fetch});
+      const through=TrackerDataQuality.clock().expectedSession;
+      if(!through||through<fromDate){state.updateAbortController=null;toast("Chưa có lịch phiên xác minh.");return;}
+      const load=(info)=>source.refresh(info.ticker,{earliest:fromDate,through,limit:us.historySessions,signal:abort.signal,fetchRows:(date,signal)=>fetchHistoryForTicker(provider,info,date,pageSize,signal,source)});
 
       try {
         setUpdateUi(true, `Đang kết nối ${provider.name} và tải danh sách mã...`);
-        let universe = await fetchTickerUniverse(provider, abort.signal);
+        let universe = await fetchTickerUniverse(provider, abort.signal, source);
         universe = universe.filter(x => x.ticker !== settings().benchmarkTicker && x.ticker !== "VNINDEX");
         universe.sort((a,b) => (a.exchange + a.ticker).localeCompare(b.exchange + b.ticker));
         if (us.maxTickers > 0) universe = universe.slice(0, us.maxTickers);
@@ -7857,7 +7963,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         let success = 0, failed = 0;
         updateProgress(0, universe.length, `Nguồn: ${provider.name}.`);
         const results = await runLimitedPool(universe, us.fetchConcurrency, async (info) => {
-          const rows = await fetchHistoryForTicker(provider, info, fromDate, pageSize, abort.signal);
+          const rows = (await load(info)).rows;
           const recent = rows.slice(-us.historySessions);
           if (recent.length < 210) throw new Error("Không đủ dữ liệu lịch sử.");
           return recent;
@@ -7870,13 +7976,14 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
 
         const benchTicker = settings().benchmarkTicker;
         try {
-          const benchRows = await fetchHistoryForTicker(provider, { ticker: benchTicker, exchange: "INDEX", sector: "Chỉ số" }, fromDate, pageSize, abort.signal);
+          const benchRows = (await load({ ticker: benchTicker, exchange: "INDEX", sector: "Chỉ số" })).rows;
           if (benchRows.length >= 210) allRows.push(...benchRows.slice(-us.historySessions));
         } catch (err) {
-          console.warn("Không tải được benchmark, sẽ thử tạo proxy.", err);
+          throw Error("Không xác minh được phiên của chỉ số tham chiếu; giữ tập trước.",{cause:err});
         }
 
-        let finalRows = ensureBenchmarkRows(dedupeRows(allRows));
+        if(!allRows.some(r=>r.ticker===benchTicker&&r.date===through))throw Error("Thiếu dữ liệu chỉ số cùng phiên; giữ tập trước.");
+        let finalRows = dedupeRows(allRows);
         if (!finalRows.length) throw new Error("Không tải được dữ liệu giá hợp lệ.");
         state.rawRows = finalRows;
         state.currentStage = null;
@@ -8028,8 +8135,8 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     if ($("openDataCenterBtn")) $("openDataCenterBtn").addEventListener("click", () => {
       $("dataCenterPanel")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
-    if ($("mergeRunDataCenterBtn")) $("mergeRunDataCenterBtn").addEventListener("click", () => {
-      const rows = mergeDataCenterRows(true);
+    if ($("mergeRunDataCenterBtn")) $("mergeRunDataCenterBtn").addEventListener("click", async () => {
+      const rows = await mergeDataCenterRows(true);
       if (rows.length) toast(`Đã merge ${rows.length.toLocaleString("vi-VN")} dòng và chạy Tracker.`);
       else toast("Chưa có CSV trong Data Center.");
     });
@@ -8049,8 +8156,13 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     $("csvInput").addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      const text = await file.text();
-      const rows = parseCsv(text);
+      state.totalUpload?.abort();state.mergeController?.abort();state.slotUploads?.forEach(c=>c.abort());
+      const controller=new AbortController();state.totalUpload=controller;
+      const oldInput=state.rawRows;
+      let rows;
+      try{rows=await parseTrackerCsv(file,controller.signal);}
+      catch(error){if(!controller.signal.aborted){fileProgress(error.message);toast(error.message);}return;}
+      if(controller.signal.aborted||state.rawRows!==oldInput)return;
       if (!rows.length) { toast("Không đọc được CSV. Kiểm tra lại tên cột dữ liệu."); return; }
       state.rawRows = rows;
       state.lastDataSource = file.name || "CSV Import tổng";
@@ -8530,7 +8642,8 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
   });
 
   let overviewVersion=-1,overviewFundamentals='',overviewCache;
-  function overviewSummary(m){const version=TrackerViewRuntime.version(),signature=JSON.stringify(data.fundamentals);if(version===overviewVersion&&signature===overviewFundamentals)return overviewCache;
+  function overviewSummary(m){
+    m=m.filter(x=>x.historyTier!=="short"&&!x.quantSignalBlocked);const version=TrackerViewRuntime.version(),signature=JSON.stringify(data.fundamentals);if(version===overviewVersion&&signature===overviewFundamentals)return overviewCache;
     const above50=m.filter(x=>x.close>x.m50).length, above200=m.filter(x=>x.close>x.m200).length, breakouts=m.filter(x=>x.breakoutPass||x.sepaBreakoutPass||x.donchianPass).length, leaders=m.filter(x=>x.rsPercentile>=80).length;
     const sectors={}; m.forEach(x=>{const k=x.sector||'Khác'; const s=sectors[k]||(sectors[k]={n:0,score:0,rs:0,ret:0,leaders:0});s.n++;s.score+=x.trackerScore||0;s.rs+=x.rsPercentile||0;s.ret+=x.return20Pct||0;if(x.rsPercentile>=80)s.leaders++});
     const sec=Object.entries(sectors).map(([name,s])=>({name,...s,avgScore:s.score/s.n,avgRs:s.rs/s.n,avgRet:s.ret/s.n})).sort((a,b)=>b.avgRs-a.avgRs);
@@ -8539,7 +8652,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     overviewVersion=version;overviewFundamentals=signature;return overviewCache={above50,above200,breakouts,leaders,sec,top,phases};
   }
   function renderOverview(){
-    const el=document.getElementById('t140-overview'); if(!el)return; const m=metrics(); const reg=state.marketRegime||{};
+    const el=document.getElementById('t140-overview'); if(!el)return; const m=metrics().filter(x=>x.historyTier!=="short"&&!x.quantSignalBlocked); const reg=state.marketRegime||{};
     if(!m.length){
       el.innerHTML=`<div class="ui-preview-market-actions"><button type="button" class="btn small" data-preview-playbook-open aria-haspopup="dialog" aria-controls="playbookBackdrop">Xem Playbook</button></div><div class="t140-grid"><p class="t140-col-12">Chưa đủ dữ liệu cùng kỳ để đánh giá thị trường.</p>${renderPeriodRankings()}</div>`;
       return;
@@ -8815,7 +8928,7 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
   function cachedMarketHealth(){const version=TrackerViewRuntime.version(),bench=benchmarkRows();if(version!==healthVersion||bench!==healthBenchmark){healthCache=marketHealth();healthVersion=version;healthBenchmark=bench}return healthCache}
   function benchmarkRows(){const t=(settings().benchmarkTicker||'VNINDEX').toUpperCase();return state.series?.get(t)||state.fullSeries?.get(t)||[]}
   function marketHealth(){
-    const m=currentMetrics(),b=benchmarkRows(),reg=state.marketRegime||{};const above50=m.length?m.filter(x=>x.close>x.m50).length/m.length*100:0,above200=m.length?m.filter(x=>x.close>x.m200).length/m.length*100:0,leaders=m.length?m.filter(x=>(x.rsPercentile||0)>=80).length/m.length*100:0;const on=Q.oneilMarket(b);let regScore=reg.key==='UPTREND'?88:reg.key==='DOWNTREND'?25:reg.key==='CORRECTION'?20:58;const score=Q.clamp(regScore*.32+above50*.22+above200*.18+leaders*.12+(on.score||50)*.16);return{score,above50,above200,leaders,oneil:on,regime:reg};
+    const m=currentMetrics().filter(x=>x.historyTier!=="short"&&!x.quantSignalBlocked),b=benchmarkRows(),reg=state.marketRegime||{};const above50=m.length?m.filter(x=>x.close>x.m50).length/m.length*100:0,above200=m.length?m.filter(x=>x.close>x.m200).length/m.length*100:0,leaders=m.length?m.filter(x=>(x.rsPercentile||0)>=80).length/m.length*100:0;const on=Q.oneilMarket(b);let regScore=reg.key==='UPTREND'?88:reg.key==='DOWNTREND'?25:reg.key==='CORRECTION'?20:58;const score=Q.clamp(regScore*.32+above50*.22+above200*.18+leaders*.12+(on.score||50)*.16);return{score,above50,above200,leaders,oneil:on,regime:reg};
   }
 
   // Chỉ chạy một lượt; yêu cầu đến sau được gộp và luôn dùng dataset mới nhất.
@@ -8865,9 +8978,9 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
     }catch(err){meta.status='idle';console.warn('Tracker: không hoàn tất lượt tính nâng cao',err);renderStatus()}
     finally{advancedRunning=false}
   }
-  async function cacheAnalytics(){try{const stamp=(state.quality?.standardDate||new Date().toISOString().slice(0,10));await idb.put('analytics',{id:'latest',stamp,analysisContext:state.analysisContext?TrackerAnalysisContext.publicContext(state.analysisContext):null,createdAt:new Date().toISOString(),market:meta.market,items:[...advMap.entries()]})}catch(_){} }
-  async function saveDataset(){if(!state.rawRows?.length)return toast('Chưa có dữ liệu để lưu.');const ok=await idb.put('datasets',{id:'latest',createdAt:new Date().toISOString(),source:state.lastDataSource,rows:state.rawRows});toast(ok?'Đã lưu dataset vào IndexedDB của trình duyệt.':'Trình duyệt không cho phép lưu IndexedDB.')}
-  async function loadDataset(){const x=await idb.get('datasets','latest');if(!x?.rows?.length)return toast('Chưa có dataset offline.');state.rawRows=x.rows;state.lastDataSource=`Offline snapshot • ${x.source||'Unknown'}`;runScreener();toast(`Đã nạp ${x.rows.length.toLocaleString('vi-VN')} dòng từ IndexedDB.`)}
+  async function cacheAnalytics(){if(window.TRACKER_PRIVATE_MARKET_WEB||state.dataMeta?.personalUseOnly||state.dataMeta?.isDemo)return;try{const stamp=(state.quality?.standardDate||new Date().toISOString().slice(0,10));await idb.put('analytics',{id:'latest',stamp,analysisContext:state.analysisContext?TrackerAnalysisContext.publicContext(state.analysisContext):null,createdAt:new Date().toISOString(),market:meta.market,items:[...advMap.entries()]})}catch(_){} }
+  async function saveDataset(){if(window.TRACKER_PRIVATE_MARKET_WEB||state.dataMeta?.personalUseOnly||state.dataMeta?.isDemo)return toast('Không lưu snapshot riêng hoặc demo vào cache.');if(!state.rawRows?.length)return toast('Chưa có dữ liệu để lưu.');const ok=await idb.put('datasets',{id:'latest',createdAt:new Date().toISOString(),source:state.lastDataSource,rows:state.rawRows});toast(ok?'Đã lưu dataset vào IndexedDB của trình duyệt.':'Trình duyệt không cho phép lưu IndexedDB.')}
+  async function loadDataset(){if(window.TRACKER_PRIVATE_MARKET_WEB)return toast('Kho dữ liệu offline không dùng trong chế độ DNSE riêng.');const x=await idb.get('datasets','latest');if(!x?.rows?.length)return toast('Chưa có dataset offline.');state.rawRows=x.rows;state.lastDataSource=`Offline snapshot • ${x.source||'Unknown'}`;runScreener();toast(`Đã nạp ${x.rows.length.toLocaleString('vi-VN')} dòng từ IndexedDB.`)}
   async function clearDataset(){await idb.del('datasets','latest');toast('Đã xóa dataset offline.')}
 
   function closeNotifications(){
@@ -8933,7 +9046,7 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
 
   let dashboardVersion=-1,dashboardAdvanced=-1,dashboardCache;
   function dashboardSummary(m){const version=TrackerViewRuntime.version();if(dashboardVersion===version&&dashboardAdvanced===advancedRevision)return dashboardCache;
-    const rows=m.map(x=>({x,a:advMap.get(x.ticker)})).filter(z=>z.a).sort((a,b)=>(b.a.confluence+b.a.baseQuality.score)-(a.a.confluence+a.a.baseQuality.score));const sec={};rows.forEach(({x,a})=>{const k=x.sector||'Khác',s=sec[k]||(sec[k]={n:0,rs:0,score:0,ret:0});s.n++;s.rs+=x.rsPercentile||0;s.score+=a.confluence||0;s.ret+=(x.rs3m||0)*100});const sectors=Object.entries(sec).map(([name,s])=>({name,n:s.n,rs:s.rs/s.n,conf:s.score/s.n,ret:s.ret/s.n})).sort((a,b)=>b.rs-a.rs);
+    const rows=m.filter(x=>x.historyTier!=="short"&&!x.quantSignalBlocked).map(x=>({x,a:advMap.get(x.ticker)})).filter(z=>z.a).sort((a,b)=>(b.a.confluence+b.a.baseQuality.score)-(a.a.confluence+a.a.baseQuality.score));const sec={};rows.forEach(({x,a})=>{const k=x.sector||'Khác',s=sec[k]||(sec[k]={n:0,rs:0,score:0,ret:0});s.n++;s.rs+=x.rsPercentile||0;s.score+=a.confluence||0;s.ret+=(x.rs3m||0)*100});const sectors=Object.entries(sec).map(([name,s])=>({name,n:s.n,rs:s.rs/s.n,conf:s.score/s.n,ret:s.ret/s.n})).sort((a,b)=>b.rs-a.rs);
     dashboardVersion=version;dashboardAdvanced=advancedRevision;return dashboardCache={rows,sectors};
   }
   const schemaCache=new WeakMap();
@@ -9053,7 +9166,7 @@ const cv=document.getElementById('v2AdvCanvas');if(!cv)return;const ctx=cv.getCo
 
   <!-- One shared daily snapshot for Tracker and Alpha Stock. On GitHub Pages
        this is loaded from the same-origin data/market.json file. -->
-  <script src="./shared/market-data.js?v=20261025-gzip-fallback"></script>
+  <script src="./shared/market-data.js?v=quant-20261210"></script>
   <script>
     // Bản web cá nhân chỉ nhận tệp của người dùng; không tải snapshot từ server.
     window.TRACKER_PERSONAL_WEB = true;
@@ -11211,18 +11324,37 @@ media.addEventListener('change',sync);if(document.readyState==='loading')documen
 
 </script>
 <script src="./shared/backtest-access.js" defer></script>
+<script>
+if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
+ const panel=document.createElement('section');panel.id='quantConfig';panel.className='panel';panel.style.cssText='padding:12px;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center';
+ panel.innerHTML='<strong>Bản thử Quant (không phải web chính thức)</strong><label>Bộ tính <select id="quantProfile"><option value="trial">Quant thử nghiệm</option><option value="legacy">Công thức hiện tại</option></select></label><label>RS <select id="quantRsMode"><option value="absolute">Tương đối chuẩn</option><option value="risk-adjusted">Theo biến động</option></select></label><label>Điểm <select id="quantScoreMode"><option value="regime">Theo Regime</option><option value="static">Trọng số cố định</option></select></label><span id="quantProgress" role="status">Nhập CSV hoặc dùng demo để thử.</span>';
+ (document.getElementById('uiPreviewSummary')||document.querySelector('.app>.grid'))?.before(panel);
+ if(!window.TRACKER_UI_PORTABLE){
+   panel.querySelector('strong').textContent='Bộ tính Tracker';
+   $("quantProfile").options[0].textContent='Quant v2';
+   $("quantProfile").options[1].textContent='Công thức cũ';
+   $("quantProgress").textContent='Đăng nhập Owner, nhập CSV hoặc dùng demo.';
+ }
+ const quantPrefs=['quantProfile','quantRsMode','quantScoreMode'];
+ if(!window.TRACKER_UI_PORTABLE)try{
+   const prefs=JSON.parse(localStorage.getItem('trackerQuantPrefs_v1')||'{}');
+   for(const id of quantPrefs){const select=$(id);if([...select.options].some(x=>x.value===prefs[id]))select.value=prefs[id];}
+ }catch{}
+ const sync=()=>{for(const id of quantPrefs.slice(1))$(id).disabled=$("quantProfile").value==="legacy";};
+ sync();
+ panel.addEventListener('change',()=>{
+   sync();
+   if(!window.TRACKER_UI_PORTABLE)try{localStorage.setItem('trackerQuantPrefs_v1',JSON.stringify(Object.fromEntries(quantPrefs.map(id=>[id,$(id).value]))));}catch{}
+   scheduleRecomputeFromSettings();
+ });
+},{once:true});
+</script>
   <!-- Isolated AI preview; disabled by default on Pages. -->
   <script src="./ai/config.js"></script>
-  <script src="./ai/strategy-ui.js" defer></script>
-  <script src="./ai/experiments-ui.js" defer></script>
-  <script src="./ai/operations-ui.js" defer></script>
-  <script src="./ai/wake.js" defer></script>
-  <script src="./ai/analyst-ui.js" defer></script>
-  <script src="./ai/accounts-ui.js" defer></script>
-  <script src="./ai/chat.js" defer></script>
+  <script src="./ai/lazy-load.js" defer></script>
 <style>#loadDemoBtn,#updateFreeDataBtn{display:none!important}#personalDataPanel p{line-height:1.5}#personalDataPanel label:focus-within{outline:2px solid currentColor}@media(max-width:480px){#personalDataPanel .btn{width:100%;box-sizing:border-box;margin:5px 0!important;justify-content:center}}</style>
 <script src="./shared/fflate.min.js"></script>
-<script src="./shared/personal-data.js"></script>
+<script src="./shared/personal-data.js?v=quant-20261210"></script>
 <script src="./shared/personal-ui.js" defer></script>
 <link rel="stylesheet" href="./shared/watchlist-alerts.css">
 <script src="./shared/watchlist-alerts.js"></script>

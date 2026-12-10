@@ -1,10 +1,30 @@
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.TrackerDataQuality=api;})(globalThis,function(){
+(function(root,factory){
+  const node=typeof module==='object'&&module.exports;
+  const api=factory(node?require('./trading-calendar-vn.js'):root.TrackerVietnamCalendar);
+  if(node)module.exports=api;else root.TrackerDataQuality=api;
+})(globalThis,function(config){
   'use strict';
-  // Bằng chứng và phạm vi chưa xác minh: docs/trading-calendar-review.json.
-  // Lịch 2026: HNX 5305/2025, thông báo Quốc khánh và cập nhật HOSE 2410/2025.
-  const CALENDAR=Object.freeze({version:'vn-cash-2026-reviewed-20261210',reviewedAt:'2026-12-10',unverifiedDates:[],pendingYears:[2027],from:'2026-01-01',to:'2026-12-31',
-    holidays:['2026-01-01','2026-01-02','2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-04-27','2026-04-30','2026-05-01','2026-08-31','2026-09-01','2026-09-02','2026-11-24'],
-    sources:['https://vsdc.vn/vi/ad/202680','https://vpdt.hnx.vn/vi-vn/chi-tiet-lich-nghi-gd-60023839.html?_page=1','https://hnx.vn/vi-vn/chi-tiet-lich-nghi-gd-60021971.html','https://stoxvn.hnx.vn/vi-vn/chi-tiet-lich-nghi-gd-60023268.html','https://staticfile.hsx.vn/Uploads/UploadDocuments/2426350/20251225_Thong%20bao%20%20ve%20%20viec%20cap%20nhat%20lich%20nghi%20giao%20dich%20Tet%20Duong%20lich%202026%20toan%20thi%20truong.pdf']});
+  // A missing/malformed asset must never turn a guessed session into verified EOD.
+  const noCalendar=Object.freeze({version:'vn-cash-unverified',from:'9999-12-31',to:'0000-01-01',holidays:Object.freeze([]),sources:Object.freeze([]),unverifiedDates:Object.freeze([]),pendingYears:Object.freeze([])});
+  function calendarFor(config){
+    if(!/^\d{4}$/.test(String(config?.activeYear)))return noCalendar;
+    function validYear(year,record){
+      return record?.from===year+'-01-01'&&record?.to===year+'-12-31'&&
+        typeof record.version==='string'&&record.version&&Array.isArray(record.holidays)&&Array.isArray(record.unverifiedDates)&&
+        Array.isArray(record.sources)&&record.sources.length&&record.sources.every(x=>typeof x==='string'&&x.startsWith('https://'))&&
+        [record.holidays,record.unverifiedDates].every(list=>list.every(x=>dateValid(x)&&x>=record.from&&x<=record.to));
+    }
+    const year=Number(config.activeYear),record=config.years?.[year];
+    if(!validYear(year,record))return noCalendar;
+    // Only join an uninterrupted chain of previously reviewed years. Never bridge
+    // an unverified/missing year, and never infer future effective years from files.
+    const records=[record];
+    for(let y=year-1;y>=1900&&validYear(y,config.years?.[y]);y--)records.unshift(config.years[y]);
+    const collect=key=>Object.freeze([...new Set(records.flatMap(r=>r[key]))]);
+    return Object.freeze({...record,from:records[0].from,holidays:collect('holidays'),unverifiedDates:collect('unverifiedDates'),
+      sources:collect('sources'),pendingYears:Object.freeze([...(Array.isArray(config.pendingYears)?config.pendingYears:[])])});
+  }
+  const CALENDAR=calendarFor(config);
   const VERSION='data-quality-1.0.0',STATES=Object.freeze(['FRESH','DELAYED','STALE','MISSING','INVALID']);
   function dateValid(date){if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;const n=Date.parse(date+'T00:00:00Z');return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===date;}
   function validBar(r,dateIsValid=dateValid(r?.date)){return !!r&&dateIsValid&&[r.open,r.high,r.low,r.close,r.volume].every(Number.isFinite)&&r.low>0&&r.volume>=0&&r.low<=Math.min(r.open,r.close)&&r.high>=Math.max(r.open,r.close)&&r.high>=r.low;}
@@ -38,6 +58,54 @@
     return {version:VERSION,status,dataDate:date||null,expectedSession:reasons.includes('CALENDAR_UNVERIFIED')?null:c.expectedSession,checkedAt:now.toISOString(),calendarVersion:calendar.version,reasonCodes:reasons,reasons:reasons.map(r=>messages[r]),intradayStatus:c.intradayDue&&date<c.today?'DELAYED':null,message:'Snapshot '+(date||'chưa có')+' · '+status+'; không phải giá trực tiếp.'};
   }
   function sanitize(rows){const seen=new Set(),dates=new Map(),clean=[],invalid=[];for(const r of rows){const key=r.ticker+'|'+r.date;if(seen.has(key))throw Error('Trùng mã/phiên '+key);seen.add(key);if(!dates.has(r.date))dates.set(r.date,dateValid(r.date));if(validBar(r,dates.get(r.date)))clean.push(r);else if(invalid.length<20)invalid.push({ticker:r.ticker,date:r.date});}return {rows:clean,validation:{inputRows:rows.length,validRows:clean.length,invalidRows:rows.length-clean.length,examples:invalid,policy:'backtest-1.0.0-OHLCV'}};}
+  // Heuristic hints only, not an exchange floor/ceiling calculation or a price adjustment.
+  // Ordinary bands are relative to reference, not necessarily previous close; rounded
+  // quotes, reference resets, missing sessions and transfer sessions deserve context.
+  const CORPORATE_ACTION_WARNING='SUSPECT_UNADJUSTED_SPLIT_OR_DIVIDEND';
+  const ORDINARY_PRICE_BAND=Object.freeze({HOSE:0.07,HNX:0.10,UPCOM:0.15});
+  function canonicalExchange(v){const x=String(v||'').trim().toUpperCase();return x==='HSX'?'HOSE':x;}
+  function detectCorporateActionWarnings(rows,{calendar=CALENDAR,meta,exceptions=[],priceTolerancePct=0.01,minDate=''}={}){
+    const tolerance=Number.isFinite(priceTolerancePct)&&priceTolerancePct>=0?priceTolerancePct:0.01;
+    const dates=new Map(),byTicker=new Map();
+    const except=new Set(Array.isArray(exceptions)?exceptions.filter(x=>x&&typeof x.ticker==='string'&&dateValid(x.date)).map(x=>x.ticker+'|'+x.date):[]);
+    for(const r of rows){
+      if(!/^[A-Z0-9]{3}$/.test(r?.ticker||'')||!Number.isFinite(r.close)||r.close<=0||!Number.isFinite(r.volume)||r.volume<=0)continue;
+      let group=byTicker.get(r.ticker);
+      if(!group)byTicker.set(r.ticker,group={rows:[],ordered:true});
+      if(group.rows.at(-1)?.date>r.date)group.ordered=false;
+      group.rows.push(r);
+    }
+    const warnings=[];
+    for(const group of byTicker.values()){
+      const series=group.ordered?group.rows:group.rows.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+      for(let i=1;i<series.length;i++){
+        const a=series[i-1],b=series[i];
+        const exchange=canonicalExchange(b.exchange),band=ORDINARY_PRICE_BAND[exchange];
+        if(!band||b.date<minDate||canonicalExchange(a.exchange)!==exchange||except.has(b.ticker+'|'+b.date))continue;
+        if(!dates.has(b.date))dates.set(b.date,dateValid(b.date)&&trading(b.date,calendar)?previous(b.date,calendar):null);
+        // A nonconsecutive pair may reflect suspension, price reset on re-entry,
+        // or missing OHLCV. A transferred ticker has exceptional reference terms.
+        if(dates.get(b.date)!==a.date||transferPause(a.date,b.ticker,meta,a)||transferPause(b.date,b.ticker,meta,a)||
+          b.date===HNX_TRANSFER.resume&&transferMember(b.ticker,meta,a))continue;
+        const changePct=b.close/a.close-1;
+        let referenceBasis='previous-close',basis=a.close;
+        // Without an explicitly supplied reference, UPCoM's usual prior-session
+        // weighted average may be anywhere in the prior traded range. Use the
+        // conservative edge of that range for the direction being checked.
+        if(exchange==='UPCOM'){
+          const edge=changePct<0?a.low:a.high;
+          if(!Number.isFinite(edge)||edge<=0||a.low>a.close||a.high<a.close)continue;
+          basis=edge;referenceBasis='previous-traded-range';
+        }
+        const threshold=band+tolerance;
+        const basisChange=b.close/basis-1;
+        if(Math.abs(basisChange)<=threshold+1e-10||Math.sign(basisChange)!==Math.sign(changePct))continue;
+        warnings.push({ticker:b.ticker,date:b.date,previousDate:a.date,exchange,changePct,referenceBasis,thresholdPct:threshold,
+          reason:CORPORATE_ACTION_WARNING});
+      }
+    }
+    return warnings;
+  }
   function cohortWarnings(rows,benchmark='VNINDEX'){const dates=new Map();for(const r of rows)if(!dates.has(r.ticker)||dates.get(r.ticker)<r.date)dates.set(r.ticker,r.date);const benchmarkDate=dates.get(benchmark)||null;return {benchmarkDate,mismatchedSymbols:[...dates].filter(([t,d])=>t!==benchmark&&d!==benchmarkDate).map(([ticker,symbolDate])=>({ticker,symbolDate,benchmarkDate,reason:'COHORT_DATE_MISMATCH'})),policy:'legacy-calculation-unchanged'};}
-  return {VERSION,STATES,CALENDAR,HNX_TRANSFER,transferMember,transferPause,priorSymbolSession,dateValid,validBar,sanitize,assess,clock,trading,previous,cohortWarnings};
+  return {VERSION,STATES,CALENDAR,HNX_TRANSFER,CORPORATE_ACTION_WARNING,detectCorporateActionWarnings,transferMember,transferPause,priorSymbolSession,dateValid,validBar,sanitize,assess,clock,trading,previous,cohortWarnings};
 });
