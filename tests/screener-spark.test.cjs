@@ -41,3 +41,16 @@ test('metadata distinguishes demo, delayed, stale and unconfirmed data without i
   assert.equal(freshness({dataQuality:'D1'},{dataStatus:'FRESH'},{date:day(2)}),'Dữ liệu cũ');
   assert.equal(freshness(metric,{dataStatus:'INVALID'},{date:day(2)}),'Chưa xác nhận dữ liệu mới');
 });
+
+test('quote uses OHLC of the exact plotted day and never substitutes close or an OHLC average', () => {
+  const { sessionPrices } = require('../public/shared/tracker-screener-spark.js');
+  const earlier={ticker:'AAA',date:day(8),open:19000,high:20500,low:18500,close:20000,volume:1000,value:20000000};
+  const later={...earlier,date:day(9),open:20000,high:22000,low:19500,close:21900,avgMatchedPriceVnd:20912.5};
+  const metric={ticker:'AAA',date:day(9),rows:[earlier,later]};
+  assert.deepEqual(sessionPrices(metric,day(8)),{open:19000,high:20500,low:18500,close:20000,avgMatchedPriceVnd:null});
+  assert.deepEqual(sessionPrices(metric,day(9)),{open:20000,high:22000,low:19500,close:21900,avgMatchedPriceVnd:20912.5});
+  assert.equal(sessionPrices(metric,day(10)),null);
+  assert.equal(sessionPrices({...metric,rows:[{...later,avgMatchedPriceVnd:24000}]},day(9)).avgMatchedPriceVnd,null);
+  assert.equal(sessionPrices({...metric,rows:[{...later,volume:0}]},day(9)).avgMatchedPriceVnd,null);
+  assert.equal(sessionPrices({...metric,rows:[later,{...later,high:21950}]},day(9)),null);
+});

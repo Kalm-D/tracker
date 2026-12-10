@@ -192,3 +192,31 @@ html body:not(#_):not(#__) #screenerChartMeta {font-size:.78rem!important;color:
    height:30px!important;min-height:28px!important;max-height:32px!important;box-sizing:border-box!important;
  }
 }
+
+/* Same session as the last plotted candle; keep the quote beneath the graph. */
+.screener-session-card {
+  border-top:1px solid var(--line,var(--border,#67748b));margin-top:4px;padding-top:8px;min-width:0;
+}
+html body:not(#_):not(#__) .screener-session-card h2 {
+  font-size:.86rem!important;line-height:1.2!important;margin:0 0 5px!important;font-weight:700!important;
+}
+.screener-session-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 9px;margin:0;}
+.screener-session-grid>div {min-width:0;padding:3px 4px;}
+.screener-session-grid dt {font-size:.73rem;color:var(--text);opacity:.8;}
+.screener-session-grid dd {margin:1px 0 0;font-size:.85rem;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.screener-session-average {grid-column:1/-1;display:flex;gap:8px;justify-content:space-between;align-items:baseline;}
+.screener-session-average dd {text-align:end;}
+@media(min-width:1190px) {
+ #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) {
+   grid-template-columns:minmax(0,1fr) clamp(264px,25%,358px);
+ }
+}
+@media(min-width:769px) {
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tbody td {
+  height:34px!important;padding:1px 7px!important;font-size:.82rem!important;line-height:1.2!important;
+ }
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap :is(.compact-ticker,[data-watch]) {
+  height:27px!important;min-height:26px!important;max-height:28px!important;
+ }
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap th {height:30px!important;padding:2px 7px!important;}
+}

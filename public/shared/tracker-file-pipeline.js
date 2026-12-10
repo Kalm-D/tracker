@@ -24,7 +24,8 @@
     const getter=names=>names.map(n=>symbols.get(n)).filter(n=>n!==undefined);
     const tickers=getter(['ticker','symbol','code','ma']), dates=getter(['date','time','tradingdate','ngay']),
       opens=getter(['open','gia_mo_cua','o']),highs=getter(['high','gia_cao_nhat','h']),lows=getter(['low','gia_thap_nhat','l']),
-      closes=getter(['close','gia_dong_cua','c','price']),volumes=getter(['volume','vol','khoi_luong']),sectors=getter(['sector','industry','nganh']);
+      closes=getter(['close','gia_dong_cua','c','price']),volumes=getter(['volume','vol','khoi_luong']),sectors=getter(['sector','industry','nganh']),
+      matchedAverages=getter(['avg_matched_price_vnd']);
     const get=(cols,cells)=>{for(const i of cols){const v=(cells[i]||'').trim();if(v)return v;}return '';};
     return cells=>{
       const ticker=get(tickers,cells).toUpperCase(),d=get(dates,cells);
@@ -35,7 +36,11 @@
       if(close>0&&close<1000){open*=1000;high*=1000;low*=1000;close*=1000;}
       let exchange='UNKNOWN';
       for(const i of exchangeColumns){const e=exchanges[key(cells[i])];if(typeof e==='string'){exchange=e;break;}}
-      return {ticker,exchange,sector:get(sectors,cells)||'Chưa phân loại',date:date(d),open,high,low,close,volume};
+      const avgText=get(matchedAverages,cells);
+      const avgMatchedPriceVnd=/^\d+(?:\.\d+)?$/.test(avgText)?Number(avgText):NaN;
+      const row={ticker,exchange,sector:get(sectors,cells)||'Chưa phân loại',date:date(d),open,high,low,close,volume};
+      if(volume>0&&Number.isFinite(avgMatchedPriceVnd)&&avgMatchedPriceVnd>0&&avgMatchedPriceVnd>=low&&avgMatchedPriceVnd<=high)row.avgMatchedPriceVnd=avgMatchedPriceVnd;
+      return row;
     };
   }
   function parseCsv(text,onProgress=()=>{}){
@@ -106,10 +111,11 @@
   const textFields=['ticker','exchange','sector','date'],numberFields=['open','high','low','close','volume'];
   const schemaFields=new Set([...textFields,...numberFields]);
   function canPackRows(rows){
-    return rows.length>=16384&&rows.every(row=>{const keys=Object.keys(row);return keys.length===schemaFields.size&&keys.every(k=>schemaFields.has(k));});
+    return rows.length>=16384&&rows.every(row=>{const keys=Object.keys(row);return keys.length===(Object.hasOwn(row,'avgMatchedPriceVnd')?schemaFields.size+1:schemaFields.size)&&keys.every(k=>schemaFields.has(k)||k==='avgMatchedPriceVnd');});
   }
   function packCsvRows(rows){
-    const labels=[],lookup=new Map(),text=new Uint32Array(rows.length*4),numeric=new Float64Array(rows.length*5);
+    const stride=rows.some(r=>Number.isFinite(r.avgMatchedPriceVnd))?6:5;
+    const labels=[],lookup=new Map(),text=new Uint32Array(rows.length*4),numeric=new Float64Array(rows.length*stride);
     function encode(value){
       let index=lookup.get(value);
       if(index===undefined){index=labels.length;lookup.set(value,index);labels.push(value);}
@@ -118,11 +124,12 @@
     for(let i=0;i<rows.length;i++){
       const row=rows[i];
       for(let j=0;j<4;j++)text[i*4+j]=encode(row[textFields[j]]);
-      for(let j=0;j<5;j++)numeric[i*5+j]=row[numberFields[j]];
+      for(let j=0;j<5;j++)numeric[i*stride+j]=row[numberFields[j]];
+      if(stride===6)numeric[i*stride+5]=row.avgMatchedPriceVnd??NaN;
     }
-    return {labels,text,numeric,count:rows.length};
+    return {labels,text,numeric,count:rows.length,...(stride===6?{stride}:{})};
   }
-  async function unpackCsvRows({labels,text,numeric,count},signal,progress=()=>{}){
+  async function unpackCsvRows({labels,text,numeric,count,stride=5},signal,progress=()=>{}){
     const rows=new Array(count);
     for(let i=0;i<count;i++){
       if((i&8191)===0){
@@ -131,9 +138,10 @@
         // Chỉ dựng các batch nhỏ ở UI; typed buffers đã chuyển từ worker không sao chép object lớn.
         await new Promise(resolve=>setTimeout(resolve,0));
       }
-      const ti=i*4,ni=i*5;
+      const ti=i*4,ni=i*stride;
       rows[i]={ticker:labels[text[ti]],exchange:labels[text[ti+1]],sector:labels[text[ti+2]],date:labels[text[ti+3]],
         open:numeric[ni],high:numeric[ni+1],low:numeric[ni+2],close:numeric[ni+3],volume:numeric[ni+4]};
+      if(stride===6&&Number.isFinite(numeric[ni+5]))rows[i].avgMatchedPriceVnd=numeric[ni+5];
     }
     if(signal?.aborted)throw Object.assign(Error('Đã hủy tác vụ.'),{name:'AbortError'});
     progress(100);

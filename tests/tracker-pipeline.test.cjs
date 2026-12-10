@@ -101,3 +101,18 @@ test('Cancelled active and queued work cannot publish stale output',async()=>{
   await assert.rejects(second,{name:'AbortError'});await assert.rejects(first,{name:'AbortError'});
   assert.equal(stub.instances.length,1);assert.ok(stub.instances[0].ended);
 });
+
+test('Optional matched-price VND column survives compact CSV worker transport without fabricating missing data',async()=>{
+  const line='FPT,2026-12-09,89000,91000,87000,90000,400000,HOSE,89555.5\n';
+  const no='FPT,2026-12-08,88000,91000,87000,89500,400000,HOSE,\n';
+  const invalid='FPT,2026-12-07,88000,91000,87000,89300,400000,HOSE,93000\n';
+  const fixture='ticker,date,open,high,low,close,volume,exchange,avg_matched_price_vnd\n'+line.repeat(16400)+no+invalid;
+  const result=(await runInHarness('csv',{blob:new Blob([fixture])})).at(-1);
+  assert.equal(result.packedCsv.stride,6);
+  const unpacked=await P.unpackCsvRows(result.packedCsv);
+  assert.deepEqual(unpacked,P.parseCsv(fixture));
+  assert.equal(unpacked[0].avgMatchedPriceVnd,89555.5);
+  assert.ok(!Object.hasOwn(unpacked.at(-2),'avgMatchedPriceVnd'));
+  assert.ok(!Object.hasOwn(unpacked.at(-1),'avgMatchedPriceVnd'));
+  assert.equal(P.canPackRows(unpacked),true);
+});

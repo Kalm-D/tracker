@@ -29,6 +29,26 @@
       .sort((a,b) => a.date.localeCompare(b.date)).slice(-30);
   }
 
+  function sessionPrices(metric, day) {
+    if (!isDay(day)||!Array.isArray(metric?.rows)) return null;
+    const matches=metric.rows.filter(row=>row?.date===day&&(!row.ticker||codeOf(row)===codeOf(metric)));
+    if(matches.length!==1)return null;
+    const {open,high,low,close,volume,avgMatchedPriceVnd}=matches[0];
+    if (![open,high,low,close].every(Number.isFinite)||low<=0||low>Math.min(open,close)||high<Math.max(open,close))return null;
+    const avg=volume>0&&Number.isFinite(avgMatchedPriceVnd)&&avgMatchedPriceVnd>=low&&avgMatchedPriceVnd<=high?avgMatchedPriceVnd:null;
+    return {open,high,low,close,avgMatchedPriceVnd:avg};
+  }
+  function paintSession(quote) {
+    for(const key of ['open','high','low','close','avgMatchedPriceVnd']){
+      const field=byId('screenerQuickChart')?.querySelector('[data-screener-quote="'+key+'"]');
+      if(!field)continue;
+      const value=quote?.[key];
+      field.textContent=Number.isFinite(value)?f.format(value)+' đ':key==='avgMatchedPriceVnd'?'Chưa có dữ liệu':'—';
+      if(key==='avgMatchedPriceVnd'&&!Number.isFinite(value))field.title='Nguồn chưa có giá khớp bình quân của phiên.';
+      else field.removeAttribute('title');
+    }
+  }
+
   function freshness(metric, options, last) {
     if (options.isDemo === true) return 'DỮ LIỆU MẪU';
     const dataStatus = scopeStatus(options.dataStatus);
@@ -80,6 +100,7 @@
     select.value = chosen;
     const metric = entries.get(chosen), points = buildSeries(metric, options.analysisDate), last = points.at(-1);
     const status = freshness(metric, options, last);
+    paintSession(sessionPrices(metric,last?.date));
     const formattedDay = last?.date.split('-').reverse().join('/');
     const delta=points.length>1?(last.close/points[0].close-1)*100:null;
     const change=Number.isFinite(delta)?(delta>0?'+':'')+f.format(delta)+'% trong '+points.length+' phiên':'';
@@ -147,5 +168,5 @@
     paint();
   }
   function clear() { update([]); }
-  return { buildSeries, freshness, update, clear };
+  return { buildSeries, sessionPrices, freshness, update, clear };
 });

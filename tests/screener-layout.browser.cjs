@@ -41,6 +41,13 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
         await page.waitForFunction(expected=>document.querySelector('#screenerChartSelect')?.value===expected,name);
       }else await select.selectOption(name);
       assert.match(await chart.locator('svg').getAttribute('aria-label'),new RegExp(name));
+      const high=await page.evaluate(ticker=>{
+        const bars=TrackerDataBridge.getState().metrics.find(m=>m.ticker===ticker).rows;
+        return new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2}).format(bars.at(-1).high)+' đ';
+      },name);
+      assert.equal(await chart.locator('[data-screener-quote=high]').innerText(),high);
+      for(const field of ['open','close','low'])assert.match(await chart.locator('[data-screener-quote="'+field+'"]').innerText(),/đ$/);
+      assert.equal(await chart.locator('[data-screener-quote=avgMatchedPriceVnd]').innerText(),'Chưa có dữ liệu');
       const workspace=await page.locator('#screenerWorkspace').evaluate(w=>{
         const c=w.querySelector('#screenerQuickChart').getBoundingClientRect(),t=w.querySelector('#resultTableWrap').getBoundingClientRect();
         return {left:c.left,right:t.right,top:c.top,tableTop:t.top};
@@ -61,7 +68,7 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       assert.ok(geo.rounded.every(x=>x===0),JSON.stringify(geo));
       assert.ok(geo.left>=geo.priceLeft-1&&geo.right<=geo.priceRight+1,JSON.stringify(geo));
       assert.ok(geo.wide<=geo.viewport+1,JSON.stringify(geo));
-      if(width>768)assert.ok(geo.height<=49,JSON.stringify(geo));
+      if(width>768)assert.ok(geo.height<=36,JSON.stringify(geo));
       if(shots)await page.screenshot({path:path.join(shots,'table-'+width+'.png')});
       await page.locator('.screener-help summary').press('Enter');
       await page.locator('.screener-help[open] dl').waitFor();
