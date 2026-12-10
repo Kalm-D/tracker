@@ -46,3 +46,11 @@
 }
 .trading-import {display:flex;align-items:center;gap:8px;min-height:44px;font-size:.88rem;}
 .trading-import[hidden] {display:none!important;}
+/* Keep plan reasoning readable; legacy global paragraph color is too muted. */
+html body:not(#_):not(#__) #tradingPlanDetail :is(p,dt) {
+  color:var(--text,#e5edf8)!important;
+  opacity:.88;
+}
+html body:not(#_):not(#__) #tradingPanel :is(.trading-sub,#tradingStatus,.trading-sources p) {
+  color:var(--text,#e5edf8)!important;
+}
