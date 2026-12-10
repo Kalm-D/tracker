@@ -24,7 +24,7 @@ function fixture(){
    page.on('pageerror',e=>errors.push(e.message));page.on('worker',w=>workers.push(w.url()));
    await page.clock.setFixedTime(new Date('2026-12-10T04:00:00Z'));
    await page.route('**/*',r=>{if(r.request().url().startsWith(origin))return r.continue();network.push(r.request().url());return r.abort();});
-   await page.goto(origin);await page.locator('#quantConfig').waitFor();
+   await page.goto(origin);await page.locator('#quantConfig').waitFor({state:'attached'});
    await page.locator('#csvInput').setInputFiles({name:'synthetic.csv',mimeType:'text/csv',buffer:Buffer.from(fixture())});
    await page.waitForFunction(()=>document.querySelector('#quantProgress')?.textContent?.startsWith('Đã tính xong'));
    const before=await page.evaluate(()=>{const s=TrackerDataBridge.getState();return {scores:s.metrics.map(x=>[x.ticker,x.historyTier,x.trackerScore]),short:s.analysisContext.shortTickers,excluded:s.analysisContext.excluded,warnings:s.corporateWarnings};});
@@ -33,6 +33,8 @@ function fixture(){
    assert.ok(before.scores.some(x=>x[0]==='AAA'&&x[1]==='full'&&Number.isFinite(x[2])));
    assert.ok(before.scores.some(x=>x[0]==='BBB'&&x[1]==='short'&&!Number.isFinite(x[2])));
    assert.ok(workers.some(w=>w.includes('tracker-worker.js')),workers.join('\n'));
+   if(await page.locator('#settingsToggle').isVisible()){await page.locator('#settingsToggle').click();await page.locator('#settingsChildren [data-v=settings]').click();}else {await page.locator('[data-mx-view=more]').click();await page.locator('.mx-sheet').getByRole('button',{name:'Hiển thị & dữ liệu'}).click();}
+   await page.locator('#compactSettingsTools summary').click();
    await page.locator('#quantProfile').selectOption('legacy');
    await page.waitForFunction(()=>document.querySelector('#quantProgress')?.textContent?.includes('· Công thức hiện tại ·'));
    assert.deepEqual(await page.evaluate(()=>TrackerDataBridge.getState().metrics.map(x=>x.ticker).sort()),['AAA','CCC']);

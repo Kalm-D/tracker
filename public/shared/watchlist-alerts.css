@@ -1,3 +1,38 @@
 .wa-panel{margin-top:16px;overflow-wrap:anywhere}.wa-panel p{line-height:1.6}.wa-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.wa-form label{display:flex;flex-direction:column;gap:6px;min-width:0}.wa-form input,.wa-form select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;background:var(--panel,#152033);color:var(--text,#eee);border:1px solid var(--line,#64748b);border-radius:8px;padding:8px}.wa-panel button{min-height:44px;margin:4px;white-space:normal}.wa-rule{border:1px solid var(--line,#64748b);border-radius:12px;padding:12px;margin:12px 0}.wa-rule h3{font-size:16px}.wa-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.wa-actions label{max-width:100%}.wa-actions input{display:block;max-width:100%}@media(max-width:480px){.wa-form{grid-template-columns:1fr}.wa-panel{padding:12px!important}}
 
 .wa-panel p,.wa-panel label,.wa-panel strong,.wa-panel summary{color:var(--text,#e5edf5)!important}
+
+/* Compact Watchlist: the same real fields and rules at desktop and mobile widths. */
+.wa-stockcard{min-width:0}
+.wa-stock-header,.wa-stock-body .wa-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.wa-stock-header h2{margin:0}
+.wa-stock-header button,.wa-stock-body button{min-height:44px;white-space:normal}
+.wa-stocks{display:grid;gap:6px;margin-top:8px}
+.wa-stock{min-width:0;border:1px solid var(--line,#64748b);border-radius:10px}
+.wa-stock>summary{
+ display:grid;grid-template-columns:minmax(2.35em,.46fr) minmax(4em,.72fr) minmax(0,1.4fr) auto;gap:4px 10px;
+ align-items:center;cursor:pointer;min-height:44px;padding:6px 9px;list-style:none;overflow-wrap:anywhere;
+}
+.wa-stock>summary::-webkit-details-marker{display:none}
+.wa-stock>summary::after{content:"";width:.48em;height:.48em;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 3px 3px 0}
+.wa-stock[open]>summary::after{transform:rotate(225deg);margin:3px 3px 0 0}
+.wa-stock>summary:focus-visible,.wa-panel-heading:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.wa-stock-symbol{font-weight:750}
+.wa-stock-price small,[data-wa-summary] small,.wa-inline-rules small{display:block}
+.wa-stock-price small{font-size:.72rem}
+.wa-status{font-weight:650;font-size:.82rem}
+.wa-met{color:var(--good,#087658)}
+.wa-stock-body{padding:4px 10px 12px;border-top:1px solid var(--line,#64748b);min-width:0}
+.wa-stock-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px;margin-top:8px}
+.wa-stock-fields label{display:grid;gap:4px;min-width:0}
+.wa-stock-fields :is(input,textarea){min-width:0;width:100%;box-sizing:border-box;font-size:16px;min-height:44px}
+.wa-stock-thesis{grid-column:1/-1}
+.wa-stock-body h3{margin:12px 0 4px;font-size:.94rem}
+.wa-inline-rules{margin:0;padding-inline-start:1.15em}
+.wa-inline-rules li{margin:4px 0}
+.wa-panel-heading{cursor:pointer;min-height:44px;line-height:1.4;padding:10px 0;box-sizing:border-box;font-weight:700}
+@media(max-width:480px){
+ .wa-stock>summary{gap:4px 7px;padding:7px 6px}
+ .wa-stock .wa-stock-body .wa-actions{justify-content:flex-start}
+ .wa-stock .wa-stock-body .wa-actions button{margin:0}
+}

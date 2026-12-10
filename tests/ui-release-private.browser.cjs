@@ -66,10 +66,12 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>!!localStorage.getItem('fixture-owner-token')),false);
    await page.locator('#marketPublicationStatus').getByText(/Phiên đang xem: 2026-12-09/).waitFor();
    await page.keyboard.press('Escape');
-   const lab=width>768?'#tracker140Nav [data-v2=lab]':'[data-mx-view=lab]';
-   await page.locator(lab).click();
+   await page.locator('#resultBody .compact-ticker').filter({hasText:'AAA'}).click();
    await page.locator('#t140-v2lab .ui-preview-lab-chart canvas').first().waitFor();
    assert.equal(await page.evaluate(()=>TrackerDataBridge.getState().dataMeta.isDemo),false);
+   if(width>768){await page.locator('#settingsToggle').click();await page.locator('#settingsChildren [data-v=settings]').click();}
+   else {await page.locator('[data-mx-view=more]').click();await page.locator('.mx-sheet').getByRole('button',{name:'Hiển thị & dữ liệu'}).click();}
+   await page.locator('#compactSettingsTools summary').click();
    await page.locator('#quantProfile').selectOption('legacy');
    await page.waitForFunction(()=>document.querySelector('#quantProgress')?.textContent.includes('Công thức cũ'));
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('trackerQuantPrefs_v1')).quantProfile),'legacy');

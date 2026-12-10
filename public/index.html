@@ -6116,7 +6116,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         <section class="panel" id="dataCenterPanel">
           <div class="panel-head">
             <div>
-              <div class="panel-title">Data Center — nhập CSV theo từng sàn</div>
+              <div class="panel-title">Nhập dữ liệu theo sàn</div>
               <div class="status-line">Có thể chạy exporter HOSE/HNX/UPCOM song song, sau đó chọn 3 file CSV riêng lẻ. Tracker tự kiểm tra, merge, loại trùng và chạy pipeline.</div>
             </div>
             <div class="actions">
@@ -6197,7 +6197,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         <section class="panel" id="regimePlaybookPanel">
           <div class="panel-head">
             <div>
-              <div class="panel-title">Market Regime Engine — Phase 2</div>
+              <div class="panel-title">Trạng thái thị trường</div>
               <div class="status-line">Đánh giá môi trường thị trường trước, sau đó gợi ý nhóm setup phù hợp thay vì chỉ lọc breakout trong uptrend.</div>
             </div>
             <button id="showRegimeBtn" class="btn small">Xem Playbook</button>
@@ -6210,7 +6210,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         <section class="panel" id="trackerScorePanel">
           <div class="panel-head">
             <div>
-              <div class="panel-title">Tracker Multi-Regime Dashboard — Full Engine</div>
+              <div class="panel-title">Tiêu chí sàng lọc</div>
               <div class="status-line">Tổng hợp Market Regime, Setup Classifier, Risk Engine, Scoring System và Dashboard đa môi trường.</div>
             </div>
             
@@ -6243,17 +6243,26 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         <section class="panel">
           <div class="panel-head">
             <div>
-              <div class="panel-title">Kết quả lọc kỹ thuật</div>
-              <div class="status-line">Kết quả giao nhau theo các tiêu chí đã chọn trong Full Engine và bộ lọc tìm kiếm bên dưới.</div>
+              <h1 class="panel-title">Sàng lọc cổ phiếu</h1>
+              <p class="compact-result-count" id="compactResultCount" aria-live="polite"></p>
             </div>
-            <button id="exportBtn" class="btn small">Xuất CSV kết quả</button>
+            <details class="compact-columns"><summary>Chọn cột</summary><div id="compactColumnOptions"></div></details>
           </div>
           <div class="panel-body">
-            <div id="resultHint" class="result-hint">Danh sách cổ phiếu đang được ẩn. Hãy chọn ít nhất một nhóm trong <b>Full Engine — Chọn tiêu chí lọc giao nhau</b> để hiển thị kết quả.</div>
+            <div id="resultHint" class="result-hint">Chờ dữ liệu hợp lệ để sàng lọc.</div>
+            <div id="compactModes" class="compact-toolbar" role="group" aria-label="Chế độ sàng lọc">
+              <button type="button" class="btn small" data-compact-mode="all" aria-pressed="true">Tất cả</button>
+              <button type="button" class="btn small" data-compact-mode="topRanked" aria-pressed="false">Mã mạnh (A/A+)</button>
+              <button type="button" class="btn small" data-compact-mode="breakout" aria-pressed="false">Vượt nền</button>
+              <button type="button" class="btn small" data-compact-mode="watchlist" aria-pressed="false">Đã lưu</button>
+              <button type="button" class="btn small" data-compact-mode="evidence" aria-pressed="false">Xếp hạng mẫu hình</button>
+            </div>
+            <div id="compactEvidenceHost" hidden></div>
 
             <div id="resultControls" class="toolbar is-hidden">
               <div id="tabs" class="tabs"></div>
-              <div class="search"><input id="searchInput" placeholder="Tìm mã, sàn, ngành, trạng thái..." /></div>
+              <div class="search"><input id="searchInput" placeholder="Lọc theo ngành…" aria-label="Lọc theo ngành" /></div>
+              <button id="exportBtn" class="btn small" type="button">Xuất CSV kết quả</button>
             </div>
 
             <div id="resultTableWrap" class="table-wrap is-hidden">
@@ -6275,22 +6284,23 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
                     <th data-sort="rsTrend">RS Trend</th>
                     <th data-sort="baseStatus">Base</th>
                     <th data-sort="breakoutStatus">Breakout</th>
-                    <th data-sort="setupSummary">Setup</th>
-                    <th data-sort="trackerGrade">Grade</th>
+                    <th data-sort="setupSummary">Tín hiệu</th>
+                    <th data-sort="trackerGrade">Hạng</th>
                     <th data-sort="trackerScore">Tracker Score</th>
                     <th data-sort="marketFitScore">Market Fit</th>
                     <th data-sort="riskScore">Risk Score</th>
-                    <th data-sort="riskPct">Risk</th>
+                    <th data-sort="riskPct">Rủi ro</th>
                     <th data-sort="trackerAction">Action</th>
-                    <th>Thao tác</th>
+                    <th>Lưu</th>
                   </tr>
                 </thead>
                 <tbody id="resultBody"></tbody>
               </table>
-              <div id="emptyState" class="empty" style="display:none;">Không có mã phù hợp với bộ lọc hiện tại.</div>
+              <div id="emptyState" class="empty" style="display:none;"><span id="compactEmptyReason"></span> <button type="button" id="compactReset" class="btn small">Xóa bộ lọc</button></div>
+              <div id="compactPager" class="compact-toolbar" hidden><button type="button" id="compactPrevious" class="btn small">Trang trước</button><span id="compactPage"></span><button type="button" id="compactNext" class="btn small">Trang sau</button></div>
             </div>
             <div class="footer-note">
-              Tracker v2.0.1 kết hợp technical screener, regime, setup, risk, strategy, portfolio và research. Dữ liệu public miễn phí vẫn có thể chậm, thiếu hoặc bị giới hạn; luôn kiểm tra Data Quality trước khi ra quyết định.
+              Sàng lọc theo dữ liệu của phiên hiển thị, không phải lệnh giao dịch.
             </div>
           </div>
         </section>
@@ -7096,15 +7106,19 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       return {ticker,exchange:last.exchange,sector:last.sector,date:last.date,close:last.close,rows,referenceOnly:true,setupSummary:reason,dataQualityLabel:reason};
     }
 
+    function mountTradingPlan(container,ticker) {
+      const rows=state.fullSeries.get(ticker)||[];
+      const suppress=text=>{delete container.dataset.planKey;container.textContent=text;return null;};
+      if(window.TRACKER_QUANT_ENABLED && !state.analysisContext && state.quantController && !state.analysisError)return suppress("Đang kiểm tra dữ liệu…");
+      const flagged=state.analysisContext?.excluded.some(x=>x.ticker===ticker&&x.reason==='SUSPECT_UNADJUSTED_SPLIT_OR_DIVIDEND');
+      if(flagged)return suppress("Tạm ẩn kế hoạch giao dịch: cần xác minh bước nhảy giá.");
+      return TrackerTradingPlan.mount(container,{ticker,rows,asOf:state.analysisContext?.asOf||rows.at(-1)?.date,meta:state.dataMeta||{},now:new Date(),settings:{...settings(),engineVersion:undefined},dataStatus:state.dataQuality?.status});
+    }
     function refreshTradingPlan() {
       const ticker=state.selectedTicker;
       if(!ticker)return;
       if($("modalBackdrop").style.display!=="flex")delete $("tradingPlan").dataset.planKey;
-      const rows=state.fullSeries.get(ticker)||[];
-      if(window.TRACKER_QUANT_ENABLED && !state.analysisContext && state.quantController && !state.analysisError){delete $("tradingPlan").dataset.planKey;$("tradingPlan").textContent="Đang kiểm tra dữ liệu…";return;}
-      const flagged=state.analysisContext?.excluded.some(x=>x.ticker===ticker&&x.reason==='SUSPECT_UNADJUSTED_SPLIT_OR_DIVIDEND');
-      if(flagged){delete $("tradingPlan").dataset.planKey;$("tradingPlan").textContent="Tạm ẩn kế hoạch giao dịch: cần xác minh bước nhảy giá.";return;}
-      TrackerTradingPlan.mount($("tradingPlan"),{ticker,rows,asOf:state.analysisContext?.asOf||rows.at(-1)?.date,meta:state.dataMeta||{},now:new Date(),settings:{...settings(),engineVersion:undefined},dataStatus:state.dataQuality?.status});
+      mountTradingPlan($("tradingPlan"),ticker);
     }
     window.addEventListener('tracker-data-status',()=>{if($("modalBackdrop").style.display==='flex')refreshTradingPlan();});
     setInterval(()=>{if($("modalBackdrop").style.display==='flex')refreshTradingPlan();},60000);
@@ -7388,14 +7402,18 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       state.headerSearchIndex = -1;
     }
 
+    function openTrackerTicker(ticker) {
+      if (window.Tracker2?.openLabTicker?.(ticker)) return;
+      openDetail(ticker);
+    }
+
     function openHeaderSearchSelection(row) {
       if (!row) return;
       const input = $("headerTickerSearch");
       if (input) input.value = row.ticker;
       closeHeaderSearchDropdown();
-      if ($("searchInput")) $("searchInput").value = row.ticker;
-      openDetail(row.ticker);
-      $("resultControls")?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (document.body.classList.contains('mx-active')) window.TrackerCloseMobileSearch?.();
+      openTrackerTicker(row.ticker);
     }
 
     function renderHeaderSearchDropdown(query) {
@@ -7445,9 +7463,9 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       const tabs = [
         ["all", "Tất cả"],
         ["top", "A+ / A"],
-        ["regime", "Regime Fit"],
-        ["risk", "Risk Ready"],
-        ["avoid", "Avoid"],
+        ["regime", "Hợp thị trường"],
+        ["risk", "Rủi ro hợp lệ"],
+        ["avoid", "Cảnh báo"],
         ["hose", "HOSE"],
         ["hnx", "HNX"],
         ["upcom", "UPCOM"],
@@ -8269,6 +8287,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         next = [...current, stageKey];
       }
       setSelectedStages(next);
+      compactMode="all";
       state.currentTab = "all";
       renderAll();
     }
@@ -8337,7 +8356,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
           .replace('</tr>', '</article>').replace(/<td\b/g, '<div').replace(/<\/td>/g, '</div>')).join('') || '<p class="muted-small">Không có mã phù hợp.</p>';
         if (rows.length > limit) list.insertAdjacentHTML('beforeend', `<button type="button" class="btn pipeline-more">Xem thêm (${Math.min(limit, rows.length)}/${rows.length} mã)</button>`);
         list.querySelector('.pipeline-more')?.addEventListener('click', () => renderCards(detail, limit + 20));
-        list.querySelectorAll('[data-detail]').forEach(btn => btn.addEventListener('click', () => openDetail(btn.dataset.detail)));
+        list.querySelectorAll('[data-detail]').forEach(btn => btn.addEventListener('click', () => openTrackerTicker(btn.dataset.detail)));
         list.querySelectorAll('[data-watch]').forEach(btn => btn.addEventListener('click', () => toggleWatch(btn.dataset.watch)));
         // Finish the row layout in this task, before the browser paints the list.
         list.dispatchEvent(new CustomEvent('tracker:pipeline-rendered', { bubbles: true }));
@@ -8357,7 +8376,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         const rows = intersectStageRows(selected);
         $("engineIntersection").innerHTML = selected.length ? `<p>Giao nhau: <b>${rows.length} mã</b> — ${selected.map(stageNameByKey).map(escapeHtml).join(' + ')}</p><div class="quick-tickers">${chips(rows)}</div>` : '<p class="muted-small">Chọn một hoặc nhiều tiêu chí để tìm các mã thỏa tất cả điều kiện.</p>';
       }
-      [wrap, $("engineIntersection")].filter(Boolean).forEach(el=>el.querySelectorAll('[data-quick-ticker]').forEach(btn=>btn.addEventListener('click',()=>openDetail(btn.dataset.quickTicker))));
+      [wrap, $("engineIntersection")].filter(Boolean).forEach(el=>el.querySelectorAll('[data-quick-ticker]').forEach(btn=>btn.addEventListener('click',()=>openTrackerTicker(btn.dataset.quickTicker))));
     }
 
     function renderTrackCards() {
@@ -8372,8 +8391,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     function visibleRows() {
       const q = $("searchInput").value.trim().toLowerCase();
       const selected = getSelectedStages();
-      if (!selected.length) return [];
-      let rows = intersectStageRows(selected);
+      let rows = selected.length ? intersectStageRows(selected) : state.metrics.filter(x => x.historyTier !== "short");
       if (state.currentTab === "hose") rows = rows.filter(x => x.exchange === "HOSE");
       if (state.currentTab === "hnx") rows = rows.filter(x => x.exchange === "HNX");
       if (state.currentTab === "upcom") rows = rows.filter(x => x.exchange === "UPCOM");
@@ -8383,39 +8401,69 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       if (state.currentTab === "risk") rows = rows.filter(x => x.riskScore >= 70);
       if (state.currentTab === "avoid") rows = rows.filter(x => x.avoidPass || x.distributionPass || x.riskScore < 35);
       if (q) {
-        rows = rows.filter(x => [x.ticker, x.exchange, x.sector, x.trendStage, x.baseStatus, x.breakoutStatus, x.setupSummary, x.setupList, x.trackerGrade, x.trackerAction, x.riskLabel].join(' ').toLowerCase().includes(q));
+        rows = rows.filter(x => String(x.sector || '').toLowerCase().includes(q));
       }
       rows = [...rows].sort((a,b) => compare(a,b,state.sortKey,state.sortDir));
       return rows;
     }
 
+    let compactOffset = 0, compactMode = "all", compactKey = "";
+    const compactPageSize = 40;
     function renderTable() {
-      const body = $("resultBody");
-      const selected = getSelectedStages();
-      if (!selected.length) {
-        $("resultHint").classList.remove("is-hidden");
-        $("resultHint").innerHTML = 'Chưa chọn bộ lọc nào. Bấm chọn một hoặc nhiều ô trong <b>Full Engine — Chọn tiêu chí lọc giao nhau</b> để lọc giao nhau. Ví dụ: <b>SEPA / VCP Breakout</b> + <b>Leader Track</b>.';
-        $("resultControls").classList.add("is-hidden");
-        $("resultTableWrap").classList.add("is-hidden");
-        body.innerHTML = "";
-        $("emptyState").style.display = "none";
+      const body = $("resultBody"), selected = getSelectedStages();
+      const hasData = Boolean(state.metrics?.length);
+      const evidence = compactMode === "evidence";
+      $("resultHint").classList.toggle("is-hidden",hasData);
+      $("compactModes").hidden=!hasData;
+      $("compactEvidenceHost").hidden=!hasData||!evidence;
+      $("resultControls").classList.toggle("is-hidden",!hasData||evidence);
+      $("resultTableWrap").classList.toggle("is-hidden",!hasData||evidence);
+      $("compactModes").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.compactMode===(evidence?"evidence":selected.length===1?selected[0]:selected.length?"custom":"all"))));
+      if(evidence && hasData)window.Tracker2?.renderCompactPanels?.();
+      renderStageSummary();
+      if (!hasData||evidence) {
+        $("compactResultCount").textContent="";
+        body.replaceChildren();
         return;
       }
-      $("resultHint").classList.add("is-hidden");
-      $("resultControls").classList.remove("is-hidden");
-      $("resultTableWrap").classList.remove("is-hidden");
-      renderStageSummary();
-      const rows = visibleRows();
-      $("emptyState").style.display = rows.length ? "none" : "block";
-      body.innerHTML = rows.map(x => rowHtml(x)).join('');
-      body.querySelectorAll('[data-detail]').forEach(btn => btn.addEventListener('click', () => openDetail(btn.dataset.detail)));
-      body.querySelectorAll('[data-watch]').forEach(btn => btn.addEventListener('click', () => toggleWatch(btn.dataset.watch)));
+      const rows=visibleRows();
+      const key=JSON.stringify([selected,state.currentTab,$("searchInput").value,state.sortKey,state.sortDir,state.analysisContext?.asOf,state.dataMeta?.source]);
+      if(key!==compactKey){compactOffset=0;compactKey=key;}
+      compactOffset=Math.min(compactOffset,Math.max(0,Math.ceil(rows.length/compactPageSize)-1));
+      const first=compactOffset*compactPageSize;
+      $("compactResultCount").textContent=rows.length+" mã"+(state.analysisContext?.asOf?" · Phiên "+state.analysisContext.asOf:"");
+      $("emptyState").style.display=rows.length?"none":"block";
+      const criteriaTop=selected.includes("topRanked");
+      const cap=window.TRACKER_QUANT_ENABLED&&$("quantProfile")?.value!=="legacy"&&$("quantScoreMode")?.value==="regime"&&["CAPITULATION","DOWNTREND"].includes(state.marketRegime?.key||state.marketRegime?.code||state.marketRegime?.regime);
+      $("compactEmptyReason").textContent=criteriaTop&&!state.stages.topRanked?.length?(cap?"Trần điểm theo trạng thái thị trường hiện không cho phép hạng A/A+.":"Không có mã A/A+ qua các điều kiện chất lượng và rủi ro."):"Không có mã khớp với bộ lọc hiện tại.";
+      $("compactPager").hidden=rows.length<=compactPageSize;
+      $("compactPrevious").disabled=first===0;
+      $("compactNext").disabled=first+compactPageSize>=rows.length;
+      $("compactPage").textContent=(first+1)+"–"+Math.min(first+compactPageSize,rows.length)+" / "+rows.length;
+      body.innerHTML=rows.slice(first,first+compactPageSize).map(x=>rowHtml(x).replace('<span class="ticker">'+escapeHtml(x.ticker)+'</span>',
+        '<button type="button" class="compact-ticker ticker" data-detail="'+escapeHtml(x.ticker)+'">'+escapeHtml(x.ticker)+'</button>'+
+        (state.analysisContext?.asOf&&x.date!==state.analysisContext.asOf?'<small class="compact-date">Khác phiên · '+escapeHtml(x.date||"—")+'</small>':''))).join('');
+      body.querySelectorAll("[data-detail]").forEach(btn=>btn.addEventListener("click",()=>openTrackerTicker(btn.dataset.detail)));
+      body.querySelectorAll("[data-watch]").forEach(btn=>btn.addEventListener("click",()=>toggleWatch(btn.dataset.watch)));
     }
+
+    function activateCompactMode(mode){
+      compactMode=mode==="evidence"?"evidence":"all";
+      setSelectedStages(mode==="all"||mode==="evidence"?[]:[mode]);
+      state.currentTab="all";
+      $("searchInput").value="";
+      compactOffset=0;
+      renderAll();
+    }
+    $("compactModes").addEventListener("click",e=>{const mode=e.target.closest("[data-compact-mode]")?.dataset.compactMode;if(mode)activateCompactMode(mode)});
+    $("compactReset").onclick=()=>activateCompactMode("all");
+    $("compactPrevious").onclick=()=>{compactOffset--;renderTable()};
+    $("compactNext").onclick=()=>{compactOffset++;renderTable()};
 
     function exportCsv() {
       const selected = getSelectedStages();
-      if (!selected.length) { toast('Hãy chọn ít nhất 1 vòng lọc trước khi xuất CSV.'); return; }
       const rows = visibleRows();
+      if (!rows.length) { toast('Chưa có kết quả để xuất.'); return; }
       const header = ["ticker","exchange","sector","date","data_quality","stale_sessions","close","avg_value_20b","trend_stage","rs_percentile","rs_3m","rs_6m","base_status","breakout_status","setup_summary","setup_list","tracker_grade","tracker_score","market_fit_score","setup_score","trend_score","rs_score","risk_score","risk_label","pivot","stop","risk_pct","target1","rr1","tracker_action","analysis_date","cohort_policy","cohort_id","snapshot_id","market_scope"];
       const lines = [header.join(',')];
       for (const x of rows) {
@@ -8516,7 +8564,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     del(k){try{localStorage.removeItem(k==='theme'?KEY+k:TrackerWatchlist.storageKey(KEY+k,window.TrackerAccountId))}catch(_){}}
   };
   const data = {
-    view:"overview", rules:store.get("rules",[{field:"trackerScore",op:">=",value:"70"},{field:"rsPercentile",op:">=",value:"70"},{field:"return20Pct",op:">",value:"0"}]), ruleLogic:store.get("ruleLogic","AND"),
+    view:"screener", rules:store.get("rules",[{field:"trackerScore",op:">=",value:"70"},{field:"rsPercentile",op:">=",value:"70"},{field:"return20Pct",op:">",value:"0"}]), ruleLogic:store.get("ruleLogic","AND"),
     strategies:store.get("strategies",[]), fundamentals:store.get("fundamentals",{}), watchMeta:store.get("watchMeta",{}), portfolio:store.get("portfolio",[]), dividends:store.get("dividends",[]), journals:store.get("journals",[]), alerts:store.get("alerts",[]), theme:store.get("theme","dark"), customFormula:store.get("formula",{name:"QualityFactor",expression:"trackerScore*0.45 + rsPercentile*0.30 + riskScore*0.25"}), backtest:null
   };
   function esc(s){return String(s??"").replace(/[&<>\"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'\"':"&quot;","'":"&#39;"}[c]))}
@@ -8548,18 +8596,20 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
   function injectUI(){
     const app=document.querySelector('.app'); const grid=app?.querySelector('.grid'); if(!app||!grid||document.getElementById('tracker140Nav'))return;
     const nav=document.createElement('div'); nav.id='tracker140Nav'; nav.className='tracker140-nav';
-    nav.innerHTML=`<button data-v="screener">Screener</button><button data-v="overview" class="active">Market</button><button data-v="watchlist">Watchlist</button><button type="button" id="settingsToggle" aria-expanded="false" aria-controls="settingsChildren">Setting<span class="settings-chevron" aria-hidden="true"></span></button>
+    nav.innerHTML=`<button data-v="screener" class="active">Sàng lọc</button><button data-v="trading">Trading</button><button data-v="overview" hidden>Thị trường cổ điển</button><button data-v="watchlist">Theo dõi</button><button type="button" id="settingsToggle" aria-expanded="false" aria-controls="settingsChildren">Cài đặt<span class="settings-chevron" aria-hidden="true"></span></button>
       <div id="settingsChildren" role="group" aria-labelledby="settingsToggle" hidden>
         <button type="button" id="trackerPreviewCsv" aria-controls="dataCenterPanel" aria-expanded="false">Nhập CSV / Data Center</button>
-        <button data-v="settings">Display</button><div id="backtestMenu"></div><button data-v="infor">Infor</button>
+        <button data-v="settings">Hiển thị &amp; dữ liệu</button><div id="backtestMenu"></div><button data-v="infor">Thông tin phiên DNSE</button>
       </div>`;
     grid.before(nav);
     nav.querySelector("#trackerPreviewCsv").addEventListener("click",()=>{window.TrackerUIOpenCsv?.();setSettingsExpanded(true);});
     const toggle=nav.querySelector('#settingsToggle');
     toggle.addEventListener('click',()=>setSettingsExpanded(toggle.getAttribute('aria-expanded')!=='true'));
     const ws=document.createElement('div'); ws.id='tracker140Workspace';
-    ws.innerHTML=`<section id="t140-overview" class="t140-view"></section><section id="t140-strategy" class="t140-view"></section><section id="t140-watchlist" class="t140-view"></section><section id="t140-research" class="t140-view"></section><section id="t140-settings" class="t140-view"></section><section id="t140-infor" class="t140-view" aria-label="Infor"><h2>Infor</h2><p id="inforStatus">Thông tin phiên DNSE xuất hiện khi sử dụng nguồn dữ liệu cá nhân DNSE.</p></section>`;
+    ws.innerHTML=`<section id="t140-overview" class="t140-view"></section><section id="t140-trading" class="t140-view" data-compact-native aria-label="Trading"><div id="tradingPanel"></div></section><section id="t140-strategy" class="t140-view"></section><section id="t140-watchlist" class="t140-view" data-compact-native></section><section id="t140-research" class="t140-view"></section><section id="t140-settings" class="t140-view"></section><section id="t140-infor" class="t140-view" aria-label="Thông tin phiên DNSE"><h2>Thông tin phiên DNSE</h2><p id="inforStatus">Thông tin phiên DNSE xuất hiện khi sử dụng nguồn dữ liệu cá nhân DNSE.</p></section>`;
     grid.after(ws);
+    ws.after(Object.assign(document.createElement('section'),{id:'compactSettingsTools',hidden:true}));
+    document.getElementById('compactSettingsTools').innerHTML='<details><summary>Bộ tính & dữ liệu lưu trên máy</summary><div id="compactQuantHost"></div><div id="compactOfflineHost"></div></details>';
     const bottom=document.createElement('div'); bottom.className='t140-bottomnav'; bottom.id='t140BottomNav'; bottom.innerHTML=`<button data-v="screener"><span class="ico">⌁</span>Lọc</button><button data-v="overview" class="active"><span class="ico">◫</span>Market</button><button data-v="watchlist"><span class="ico">★</span>Watch</button>`; document.body.append(bottom);
     document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.v)));
     document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault(); switchView('screener'); setTimeout(()=>{const i=document.getElementById('headerTickerSearch'); i?.focus(); i?.select()},30)}});
@@ -8570,14 +8620,17 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     document.getElementById('settingsToggle').setAttribute('aria-expanded',String(open));
   }
   function switchView(v){
+    if(v==='overview'&&window.Tracker2?.show)return window.Tracker2.show('dashboard');
     if (['strategy','research','portfolio','alerts'].includes(v)) v='screener';
     if(v!=="screener"){document.body.classList.remove("ui-preview-csv-open");document.getElementById("trackerPreviewCsv")?.setAttribute("aria-expanded","false");}
+    if($('compactSettingsTools'))$('compactSettingsTools').hidden=v!=='settings';
     data.view=v; const grid=document.querySelector('.app>.grid'); const ws=document.getElementById('tracker140Workspace');
     const isScreen=v==='screener'; if(grid)grid.style.display=isScreen?'grid':'none'; if(ws){ws.style.display=isScreen?'none':'block';if(isScreen)ws.removeAttribute('role');else ws.setAttribute('role','main');}
     document.querySelectorAll('.t140-view').forEach(x=>x.classList.toggle('active',x.id===`t140-${v}`));
     document.querySelectorAll('#tracker140Nav [data-v2]').forEach(x=>x.classList.remove('active'));
     document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('active',x.dataset.v===v||(v==='backtest-access'&&x.dataset.v==='backtest')));
     setSettingsExpanded(['settings','infor','backtest','backtest-access'].includes(v));
+    if(v==="trading")window.TrackerTradingUI?.render();
     scheduleClassic(v);
   }
   const classicViewKeys=new Map();
@@ -8594,7 +8647,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     TrackerViewRuntime.enqueue('classic-view',()=>{if(el.classList.contains('active'))renderView(v)});
   }
 
-  let rankingState = null, selectedPeriod = 1, selectedExchange = 'ALL';
+  let rankingState = null, selectedPeriod = 1, selectedExchange = 'ALL', selectedRanking = 'up';
   function preparePeriodRankings(){
     const rows=state.rawRows, benchmark=settings().benchmarkTicker || 'VNINDEX';
     if(rankingState?.rows===rows && rankingState.benchmark===benchmark) return;
@@ -8622,8 +8675,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     return `<p class="t140-sub">Biến động giá đóng cửa ${esc(w.start || '—')} → ${esc(w.last || '—')} · ${movers.eligible} mã đủ hai mốc giá · Sàn ${TrackerPeriodRankings.exchangeLabel(selectedExchange)} · Lịch ${esc(w.source)}</p>
       <p class="t140-sub">Kỳ khối lượng ${range(w.currentDates)} · Nền ${w.base} phiên trước kỳ ${range(w.baseDates)}. Dấu — xuất hiện khi thiếu phiên để tính hoặc khi nền bằng 0.</p>
       ${w.currentDates.length<w.days?'<p>Lịch giao dịch chưa đủ số phiên yêu cầu. Tổng KL chỉ gồm các phiên hiện có.</p>':''}
-      <div class="period-movers">${rankingTable('Top 10 cổ phiếu tăng',headers,priceRows(movers.up),'Chưa có mã tăng đủ dữ liệu trong kỳ.')}${rankingTable('Top 10 cổ phiếu giảm',headers,priceRows(movers.down),'Chưa có mã giảm đủ dữ liệu trong kỳ.')}</div>
-      ${rankingTable('Top 10 khối lượng · toàn thị trường',['#','Mã','Sàn','Ngành','Tổng KL (CP)','Phiên có dữ liệu'],volumeRows,'Chưa có dữ liệu khối lượng trong kỳ.')}`;
+      ${selectedRanking==='volume'?rankingTable('Top 10 khối lượng · toàn thị trường',['#','Mã','Sàn','Ngành','Tổng KL (CP)','Phiên có dữ liệu'],volumeRows,'Chưa có dữ liệu khối lượng trong kỳ.'):selectedRanking==='down'?rankingTable('Top 10 cổ phiếu giảm',headers,priceRows(movers.down),'Chưa có mã giảm đủ dữ liệu trong kỳ.'):rankingTable('Top 10 cổ phiếu tăng',headers,priceRows(movers.up),'Chưa có mã tăng đủ dữ liệu trong kỳ.')}`;
   }
   function updatePeriodResults(){
     const el=document.getElementById('periodRankingResults');
@@ -8633,8 +8685,28 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     preparePeriodRankings();
     const options=TrackerPeriodRankings.periods.map(p=>`<option value="${p.days}" ${selectedPeriod===p.days?'selected':''}>${p.label}</option>`).join('');
     const exchangeOptions=['ALL',...TrackerPeriodRankings.exchanges].map(code=>`<option value="${code}" ${selectedExchange===code?'selected':''}>${TrackerPeriodRankings.exchangeLabel(code)}</option>`).join('');
-    return `<section class="t140-card t140-col-12 period-rankings"><h2>Xếp hạng theo kỳ</h2><div><div class="period-filters"><label>Kỳ xếp hạng <select id="periodRankingSelect">${options}</select></label><label>Sàn tăng/giảm <select id="periodExchangeSelect">${exchangeOptions}</select></label></div><div id="periodRankingResults">${periodResults()}</div></div></section>`;
+    return `<div class="period-rankings"><div class="period-filters"><label>Kỳ xếp hạng <select id="periodRankingSelect">${options}</select></label><label data-compact-rank-exchange ${selectedRanking==='volume'?'hidden':''}>Sàn tăng/giảm <select id="periodExchangeSelect">${exchangeOptions}</select></label></div>
+    <div class="compact-market-tabs" role="tablist" aria-label="Loại xếp hạng">${[['up','Tăng giá'],['down','Giảm giá'],['volume','Thanh khoản']].map(([key,label])=>`<button class="btn small" type="button" id="periodTab-${key}" role="tab" data-period-tab="${key}" aria-controls="periodRankingResults" aria-selected="${selectedRanking===key}" tabindex="${selectedRanking===key?0:-1}">${label}</button>`).join('')}</div>
+    <div id="periodRankingResults" role="tabpanel" tabindex="0" aria-labelledby="periodTab-${selectedRanking}">${periodResults()}</div></div>`;
   }
+  function pickPeriodRanking(button, moveFocus=false){
+    const tabs=Array.from(button.closest('[role="tablist"]').querySelectorAll('[data-period-tab]'));
+    selectedRanking=button.dataset.periodTab;
+    for(const tab of tabs){const selected=tab===button;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1}
+    document.getElementById('periodRankingResults')?.setAttribute('aria-labelledby',button.id);
+    const exchange=button.closest('.period-rankings').querySelector('[data-compact-rank-exchange]');
+    if(exchange)exchange.hidden=selectedRanking==='volume';
+    updatePeriodResults();
+    if(moveFocus)button.focus();
+  }
+  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-period-tab]');if(b)pickPeriodRanking(b)});
+  document.addEventListener('keydown',e=>{
+    const tab=e.target.closest?.('[data-period-tab]');
+    if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    const tabs=Array.from(tab.closest('[role="tablist"]').querySelectorAll('[data-period-tab]'));
+    const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(tabs.indexOf(tab)+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;
+    e.preventDefault();pickPeriodRanking(tabs[next],true);
+  });
   document.addEventListener('change',e=>{
     if(e.target.id==='periodRankingSelect') selectedPeriod=Number(e.target.value);
     else if(e.target.id==='periodExchangeSelect') selectedExchange=e.target.value;
@@ -8652,21 +8724,18 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     const phases=['TÍCH LŨY','TĂNG GIÁ','PHÂN PHỐI','GIẢM GIÁ'].map(p=>[p,m.filter(x=>x.phaseCode===p).length]);
     overviewVersion=version;overviewFundamentals=signature;return overviewCache={above50,above200,breakouts,leaders,sec,top,phases};
   }
-  function renderOverview(){
-    const el=document.getElementById('t140-overview'); if(!el)return; const m=metrics().filter(x=>x.historyTier!=="short"&&!x.quantSignalBlocked); const reg=state.marketRegime||{};
-    if(!m.length){
-      el.innerHTML=`<div class="ui-preview-market-actions"><button type="button" class="btn small" data-preview-playbook-open aria-haspopup="dialog" aria-controls="playbookBackdrop">Xem Playbook</button></div><div class="t140-grid"><p class="t140-col-12">Chưa đủ dữ liệu cùng kỳ để đánh giá thị trường.</p>${renderPeriodRankings()}</div>`;
-      return;
-    }
-    const {above50,above200,breakouts,leaders,sec,top,phases}=overviewSummary(m);
-    el.innerHTML=`<div class="ui-preview-market-actions"><button type="button" class="btn small" data-preview-playbook-open aria-haspopup="dialog" aria-controls="playbookBackdrop">Xem Playbook</button></div><div class="t140-grid">
-      ${[["Regime",reg.label||'—',reg.key==='UPTREND'?'good':reg.key==='DOWNTREND'?'bad':'warn'],["Breadth > MA50",m.length?pct(above50/m.length*100,0):'—','info'],["Breadth > MA200",m.length?pct(above200/m.length*100,0):'—','info'],["Breakout hiện tại",String(breakouts),'good']].map(x=>`<div class="t140-card t140-col-3"><div class="t140-muted">${x[0]}</div><div class="t140-kpi t140-${x[2]}">${x[1]}</div><div class="t140-sub">${m.length} mã trong universe hiện tại</div></div>`).join('')}
-      <div class="t140-card t140-col-8"><h2>Sector Rotation</h2><div class="t140-sub">Xếp hạng ngành bằng RS trung bình của các mã đang có dữ liệu.</div>${sec.slice(0,10).map(s=>`<div class="t140-sector-row"><div class="t140-sector-name">${esc(s.name)}</div><div class="t140-progress"><span style="width:${Math.max(4,Math.min(100,s.avgRs))}%"></span></div><div class="t140-muted">RS ${num(s.avgRs,0)}</div><div class="${s.avgRet>=0?'t140-good':'t140-bad'}">${pct(s.avgRet)}</div></div>`).join('')||'<div class="t140-empty">Chưa có dữ liệu ngành.</div>'}</div>
-      <div class="t140-card t140-col-4"><h2>4 chu kỳ cổ phiếu</h2><div class="t140-sub">Phân loại thuật toán từ trend, volume và distribution.</div>${phases.map(([p,n])=>`<div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(148,163,184,.1)"><span>${p}</span><b>${n}</b></div>`).join('')}<div class="t140-sub" style="margin-top:8px">Leader RS ≥ 80: <b>${leaders}</b></div></div>
-      <div class="t140-card t140-col-12"><h2>Top Ranking</h2><div class="t140-sub">Kết hợp Tracker Score, RS, Market Fit, Risk và Volume Ratio.</div><div class="t140-tablewrap"><table class="t140-table"><thead><tr><th>Mã</th><th>Ngành</th><th>Khối lượng (CP)</th><th>Ngày KL</th><th>Phase</th><th>Score</th><th>RS</th><th>Vol Ratio</th><th>RSI14</th><th>20D</th><th>Setup</th></tr></thead><tbody>${top.map(x=>`<tr><td><b>${x.ticker}</b></td><td>${esc(x.sector)}</td><td>${num(x.rows?.at(-1)?.volume,0)}</td><td>${esc(x.date)}</td><td>${phasePill(x.phaseCode)}</td><td>${scoreP(x.trackerScore)}</td><td>${num(x.rsPercentile,0)}</td><td>${num(x.volRatio,2)}×</td><td>${num(x.rsi14,1)}</td><td class="${x.return20Pct>=0?'t140-good':'t140-bad'}">${pct(x.return20Pct)}</td><td>${esc(x.setupSummary||'—')}</td></tr>`).join('')}</tbody></table></div></div>
-      ${renderPeriodRankings()}
-    </div>`;
+  function renderCompactClassicInsights(){
+    const m=metrics().filter(x=>x.historyTier!=="short"&&!x.quantSignalBlocked);
+    if(!m.length)return '<p>Chưa đủ dữ liệu cùng kỳ để tính chu kỳ và xếp hạng Tracker Score.</p>';
+    const {top,phases,leaders,breakouts}=overviewSummary(m);
+    return `<div class="t140-card t140-col-4"><h2>4 chu kỳ cổ phiếu</h2><div class="t140-sub">Phân loại thuật toán từ trend, volume và distribution.</div>${phases.map(([p,n])=>`<div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(148,163,184,.1)"><span>${p}</span><b>${n}</b></div>`).join('')}<div class="t140-sub" style="margin-top:8px">Leader RS ≥ 80: <b>${leaders}</b> · Breakout hiện tại: <b>${breakouts}</b></div></div>
+<div class="t140-card t140-col-12"><h2>Top Ranking</h2><div class="t140-sub">Kết hợp Tracker Score, RS, Market Fit, Risk và Volume Ratio.</div><div class="t140-tablewrap"><table class="t140-table"><thead><tr><th>Mã</th><th>Ngành</th><th>Khối lượng (CP)</th><th>Ngày KL</th><th>Phase</th><th>Score</th><th>RS</th><th>Vol Ratio</th><th>RSI14</th><th>20D</th><th>Setup</th></tr></thead><tbody>${top.map(x=>`<tr><td><b>${x.ticker}</b></td><td>${esc(x.sector)}</td><td>${num(x.rows?.at(-1)?.volume,0)}</td><td>${esc(x.date)}</td><td>${phasePill(x.phaseCode)}</td><td>${scoreP(x.trackerScore)}</td><td>${num(x.rsPercentile,0)}</td><td>${num(x.volRatio,2)}×</td><td>${num(x.rsi14,1)}</td><td class="${x.return20Pct>=0?'t140-good':'t140-bad'}">${pct(x.return20Pct)}</td><td>${esc(x.setupSummary||'—')}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
+  function renderOverview(){
+    const el=document.getElementById('t140-overview');
+    if(el)el.innerHTML='<p>Market Classic đã được gộp vào Market.</p><button type="button" class="btn small" data-compact-market-route>Mở Market</button>';
+  }
+  document.addEventListener('click',e=>{if(e.target.closest?.('[data-compact-market-route]'))window.Tracker2?.show('dashboard')});
   function phasePill(p){const c=p==='TĂNG GIÁ'?'good':p==='GIẢM GIÁ'?'bad':p==='PHÂN PHỐI'?'warn':'info';return `<span class="t140-pill ${c}">${esc(p||'—')}</span>`}
   function scoreP(s){const c=s>=80?'good':s>=65?'info':s>=50?'warn':'bad';return `<span class="t140-pill ${c}">${num(s,0)}</span>`}
   function ruleHtml(r,i){return `<div class="t140-rule" data-ri="${i}"><select class="t140-select" data-rf>${Object.entries(metricDefs).map(([k,d])=>`<option value="${k}" ${r.field===k?'selected':''}>${d.label}</option>`).join('')}</select><select class="t140-select" data-ro>${['>=','<=','>','<','=','!=','contains'].map(o=>`<option ${r.op===o?'selected':''}>${o}</option>`).join('')}</select><input class="t140-input" data-rv value="${esc(r.value)}"><button class="t140-rule-remove" data-rr>×</button></div>`}
@@ -8697,9 +8766,20 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
   }
   function backtestHtml(){const b=data.backtest;if(!b)return '<div class="t140-note">Backtest nhanh dùng các rule lịch sử hỗ trợ: Price, RSI14, Volume Ratio, Return20D, Return60D. Mỗi tín hiệu đo lợi nhuận 20 phiên sau.</div>';return `<div class="t140-formgrid" style="margin-top:10px">${[["Signals",b.trades],["Win rate",pct(b.winRate)],["Avg 20D",pct(b.avg)],["Worst",pct(b.worst)]].map(x=>`<div class="t140-card"><div class="t140-muted">${x[0]}</div><b>${x[1]}</b></div>`).join('')}</div><div class="t140-sub">${b.supported} rule lịch sử được dùng. Đây là backtest kỹ thuật đơn giản, chưa gồm phí/slippage.</div>`}
   function renderWatchlist(){
-    const el=document.getElementById('t140-watchlist');if(!el)return;const list=[...state.watchlist].map(t=>({t,m:latestMetric(t),meta:data.watchMeta[t]||{}}));
-    el.innerHTML=`<div class="t140-grid"><div class="t140-card t140-col-12"><h2>Watchlist nâng cao</h2>${(window.TrackerWatchlistRecovery||[]).length?'<p role="status">Có '+window.TrackerWatchlistRecovery.length+' mục nhập chưa hợp lệ được giữ riêng. Xuất Backup trong Settings để phục hồi; các mục này không được tính điểm.</p>':''}<div class="t140-sub">Lưu thesis, giá quan sát, target, stop và nhóm watchlist ngay trên máy.</div><div class="t140-tablewrap"><table class="t140-table"><thead><tr><th>Mã</th><th>Giá</th><th>Score</th><th>Nhóm</th><th>Entry</th><th>Target</th><th>Stop</th><th>Thesis</th><th></th></tr></thead><tbody>${list.map(({t,m,meta})=>`<tr><td><b>${esc(t)}</b></td><td>${m?money(m.close):'—'}</td><td>${m?num(m.trackerScore,0):'—'}</td><td><input class="t140-input" data-w="${esc(t)}" data-f="group" value="${esc(meta.group||'Theo dõi')}" style="width:110px"></td><td><input class="t140-input" data-w="${esc(t)}" data-f="entry" type="number" value="${esc(meta.entry||'')}" style="width:100px"></td><td><input class="t140-input" data-w="${esc(t)}" data-f="target" type="number" value="${esc(meta.target||'')}" style="width:100px"></td><td><input class="t140-input" data-w="${esc(t)}" data-f="stop" type="number" value="${esc(meta.stop||'')}" style="width:100px"></td><td><input class="t140-input" data-w="${esc(t)}" data-f="thesis" value="${esc(meta.thesis||'')}" style="min-width:220px"></td><td><button class="t140-btn danger small" data-remove-watch="${esc(t)}">Bỏ</button></td></tr>`).join('')||'<tr><td colspan="9" class="t140-empty">Watchlist đang trống. Thêm mã từ Screener.</td></tr>'}</tbody></table></div></div></div>`;
-    el.querySelectorAll('[data-w]').forEach(i=>i.onchange=()=>{const t=i.dataset.w;data.watchMeta[t]=data.watchMeta[t]||{};data.watchMeta[t][i.dataset.f]=i.value;store.set('watchMeta',data.watchMeta)});el.querySelectorAll('[data-remove-watch]').forEach(b=>b.onclick=()=>toggleWatch(b.dataset.removeWatch));
+    const el=document.getElementById('t140-watchlist');if(!el)return;
+    const focus=document.activeElement, restoreFocus=focus?.dataset.w&&el.contains(focus);
+    const open=new Set([...el.querySelectorAll('.wa-stock[open]')].map(n=>n.dataset.watchRow));
+    const alertPanel=el.querySelector('#watchlistEodAlerts');
+    const list=[...state.watchlist].map(t=>({t,m:latestMetric(t),bar:state.series?.get(t)?.at(-1)||state.fullSeries?.get(t)?.at(-1),meta:data.watchMeta[t]||{}}));
+    const fields=[['group','Nhóm theo dõi','text','Theo dõi'],['entry','Giá vào dự kiến','number',''],['target','Mục tiêu','number',''],['stop','Dừng lỗ','number','']];
+    el.innerHTML=`<div class="t140-grid"><div class="t140-card t140-col-12 wa-stockcard"><header class="wa-stock-header"><h2>Watchlist</h2><button type="button" id="waGoScreener" class="t140-btn">Thêm từ Screener</button></header>${(window.TrackerWatchlistRecovery||[]).length?'<p role="status">Có '+window.TrackerWatchlistRecovery.length+' mục nhập chưa hợp lệ được giữ riêng. Xuất Backup trong Settings để phục hồi; các mục này không được tính điểm.</p>':''}<div class="wa-stocks">${list.map(({t,m,bar,meta})=>`<details class="wa-stock" data-watch-row="${esc(t)}"${open.has(t)?' open':''}><summary><b class="wa-stock-symbol">${esc(t)}</b><span class="wa-stock-price">${Number.isFinite(bar?.close)?money(bar.close):'—'}${bar?.date?`<small>Phiên ${esc(bar.date)}${state.dataMeta?.isDemo?' · DEMO':''}</small>`:''}</span><span data-wa-summary><span>Đang đọc cảnh báo…</span></span></summary><div class="wa-stock-body"><p class="t140-sub">Tracker Score: ${m?num(m.trackerScore,0):'—'}. Kế hoạch nhập tay không tự tạo cảnh báo.</p><div class="wa-stock-fields">${fields.map(([key,label,type,fallback])=>`<label>${label}<input class="t140-input" data-w="${esc(t)}" data-f="${key}" type="${type}" ${type==='number'?'step="any"':''} value="${esc(meta[key]??fallback)}"></label>`).join('')}<label class="wa-stock-thesis">Luận điểm / ghi chú<textarea class="t140-textarea" rows="2" data-w="${esc(t)}" data-f="thesis">${esc(meta.thesis??'')}</textarea></label></div><div data-wa-rules></div><div class="wa-actions"><button class="t140-btn" type="button" data-open-watch="${esc(t)}">Chi tiết ${esc(t)}</button><button class="t140-btn danger" type="button" data-remove-watch="${esc(t)}">Bỏ ${esc(t)} khỏi Watchlist</button></div></div></details>`).join('')||'<p class="t140-empty">Watchlist đang trống. Thêm mã từ Screener.</p>'}</div></div></div>`;
+    if(alertPanel)el.append(alertPanel);
+    el.querySelector('#waGoScreener').onclick=()=>switchView('screener');
+    el.querySelectorAll('[data-w]').forEach(i=>i.onchange=()=>{const t=i.dataset.w;data.watchMeta[t]=data.watchMeta[t]||{};data.watchMeta[t][i.dataset.f]=i.value;store.set('watchMeta',data.watchMeta)});
+    el.querySelectorAll('[data-open-watch]').forEach(b=>b.onclick=()=>typeof openTrackerTicker==='function'?openTrackerTicker(b.dataset.openWatch):openDetail(b.dataset.openWatch));
+    el.querySelectorAll('[data-remove-watch]').forEach(b=>b.onclick=()=>{toggleWatch(b.dataset.removeWatch);(el.querySelector('.wa-stock summary')||el.querySelector('#waGoScreener'))?.focus();});
+    window.TrackerWatchlistAlerts?.refreshRows();
+    if(restoreFocus)[...el.querySelectorAll('[data-w]')].find(i=>i.dataset.w===focus.dataset.w&&i.dataset.f===focus.dataset.f)?.focus({preventScroll:true});
   }
   function holdings(){const map={};data.portfolio.forEach(x=>{const t=x.ticker.toUpperCase();const h=map[t]||(map[t]={ticker:t,qty:0,cost:0,dividend:0});if(x.type==='BUY'){h.qty+=+x.qty;h.cost+=+x.qty*+x.price}else if(x.type==='SELL'){const avgc=h.qty?h.cost/h.qty:0;h.qty-=+x.qty;h.cost-=avgc*+x.qty}else if(x.type==='DIV'){h.dividend+=+x.amount}});return Object.values(map).filter(h=>h.qty>0.000001)}
   function renderPortfolio(){
@@ -8748,7 +8828,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
   injectUI();
   try{const oldRenderAll=renderAll; renderAll=function(){oldRenderAll();refresh()}}catch(_){ }
   refresh();
-  window.Tracker140={version:VERSION,refresh,switchView,setSettingsExpanded,data};
+  window.Tracker140={version:VERSION,refresh,switchView,setSettingsExpanded,data,renderPeriodRankings,renderCompactClassicInsights};
   document.addEventListener('tracker-session',event=>{
     const id=event.detail?.id||null;if(window.TrackerAccountId===id)return;
     if(id!==null&&id!=='owner'&&!/^[a-f0-9-]{36}$/.test(id))return;
@@ -8896,7 +8976,7 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
 
 </script>
 <script type="text/html" id="trackerGuideTemplate">
-<article class="doc tracker-current-guide"><header><p class="guide-eyebrow">HDSD · TRACKER V2.0.1 · BẢN THỬ 10/12/2026</p><h1>Đọc Tracker từ dữ liệu đến danh sách theo dõi</h1><p>Hướng dẫn cho người mới: bắt đầu bằng 5 bước, sau đó tra cứu chỉ số khi cần. Tên tiếng Anh được giữ để bạn đối chiếu đúng với giao diện.</p></header><section class="guide-section" id="first"><h2>1. Bắt đầu trên web</h2><p>Tracker giúp sàng lọc và nghiên cứu cổ phiếu Việt Nam. Bạn không cần cài phần mềm hay chạy file Python để dùng trang này.</p><ol><li>Mở <a href="https://kalm-d.github.io/tracker/">Tracker</a>, chờ nguồn dữ liệu xuất hiện cạnh VNINDEX. Đọc cả <b>ngày dữ liệu chỉ số</b> và <b>nguồn dữ liệu</b>.</li><li>Vào <b>Screener</b> (màn hình lọc cổ phiếu), mở <b>Data Quality Gate</b> để kiểm tra dữ liệu. Nút ở góc mỗi khối dùng để thu gọn/mở nội dung.</li><li>Xem <b>Dashboard Pro</b> để hiểu thị trường chung trước khi xem từng mã.</li><li>Trở lại Screener, mở một tiêu chí trong <b>Pipeline lọc kỹ thuật</b>; mỗi mã có thẻ thông tin và nút <b>Chi tiết / Lưu</b>.</li><li>Muốn mã thỏa nhiều điều kiện cùng lúc, mở <b>Full Engine → Chọn tiêu chí lọc giao nhau</b>.</li></ol><p class="guide-note">Các số và trạng thái là kết quả tính toán từ dữ liệu đang nạp, không phải giá trực tiếp hay cam kết kết quả giao dịch.</p></section><section class="guide-section" id="workflow"><h2>2. Quy trình đọc trong 5 bước</h2><ol><li><b>Dữ liệu có dùng được không?</b> Xem ngày từng mã và D0/D-1; dữ liệu cũ thì chưa diễn giải tín hiệu như vừa xảy ra.</li><li><b>Thị trường đang thuận hay khó?</b> Xem Market Regime, Market Health và Breadth. Một mã mạnh trong thị trường yếu cần được đọc khác với cùng mã trong thị trường tăng.</li><li><b>Mã có dễ giao dịch và có xu hướng không?</b> Xem GTGD TB20, Trend/Stage, RS Percentile. Đây là bước thu hẹp danh sách nghiên cứu.</li><li><b>Có cấu trúc đáng theo dõi không?</b> Xem Base/VCP, Breakout, khối lượng và Research Lab. Kiểm tra bằng biểu đồ, không chỉ nhìn tên mẫu hình.</li><li><b>Nếu nhận định sai thì bất lợi tới đâu?</b> Xem Pivot, Stop, Risk %, ATR và R/R trong Chi tiết. Sau đó lưu Watchlist cùng lý do theo dõi.</li></ol><p>Người mới nên bắt đầu với ngày dữ liệu → thanh khoản → xu hướng → RS → rủi ro. Chưa cần đọc toàn bộ chỉ báo nâng cao cùng lúc.</p></section><section class="guide-section" id="data"><h2>3. Ngày dữ liệu: D0 và D-1</h2><p><b>D0</b> là ngày chuẩn của bộ dữ liệu; <b>D-1</b> là phiên giao dịch liền trước trong lịch dữ liệu. Đây không nhất thiết là hôm nay và hôm qua theo lịch. Qua cuối tuần, phiên liền trước thường là thứ Sáu.</p><p>Mặc định bộ lọc dùng <b>Cùng kỳ RS / D0</b>: ngày cuối và toàn bộ cửa sổ 63/126 phiên phải khớp benchmark. D0 một mình chưa đủ nếu thiếu thanh lịch sử. Thứ hạng, Tracker Score, Market Health và ngành chỉ mô tả tập đủ dữ liệu; luôn đọc độ phủ, không suy thành toàn thị trường. Mã thiếu kỳ vẫn giữ trong Global Search và Watchlist, với giá/ngày quan sát cùng lý do chưa có điểm hiện hành. Kỳ RS12M chưa đủ dữ liệu hiển thị rõ, không điền số không.</p><p>Lịch dự kiến hiển thị trên web là <b>10:40 và 15:00, thứ Hai–thứ Sáu, giờ Việt Nam</b>. Đây là lịch cập nhật, không bảo đảm dữ liệu đã tải xong đúng phút đó. Luôn đọc ngày thực tế trên thẻ và nguồn ở headline. Ngày của VNINDEX có thể chậm hơn cổ phiếu.</p><ul><li><b>D-2 đến D-5 / Trễ &gt; 5 phiên:</b> nhóm dữ liệu cũ để kiểm tra, không đọc như tín hiệu mới.</li><li><b>Thiếu lịch sử:</b> chưa đủ số phiên để tính đầy đủ các điều kiện dài hạn như MA200.</li><li><b>Sau ngày chuẩn:</b> cần kiểm tra ngày dữ liệu, không tự coi là mã tốt hơn.</li><li><b>Mã không hợp lệ:</b> không thuộc định dạng cổ phiếu cơ sở mà bộ lọc hỗ trợ.</li></ul><p>Các ô Data Quality dùng để kiểm tra nhóm dữ liệu thô. Mở <b>Tham chiếu phiên trước</b> để tính toàn bộ tập đủ dữ liệu của phiên đó, không xếp riêng chỉ các mã bị trễ rồi ghép vào hiện tại. Chọn lại Cùng kỳ RS / D0 để trở về phiên chuẩn. Cả snapshot vẫn có thể cũ; đọc ngày thực tế và trạng thái FRESH/DELAYED/STALE.</p></section><section class="guide-section" id="screener"><h2>4. Pipeline và Full Engine khác nhau thế nào?</h2><div class="guide-compare"><div><h3>Pipeline: xem riêng từng tiêu chí</h3><p>Bấm mũi tên của Thanh khoản, Leader Track, Base/VCP… để xem các mã đạt tiêu chí đó. Thẻ có giá, ngành, ngày, RS, điểm số và rủi ro. Nhấn <b>Xem thêm</b> để nạp tiếp danh sách dài. Mở hai mục không tự kết hợp điều kiện.</p></div><div><h3>Full Engine: tìm phần giao nhau</h3><p>Mở <b>Chọn tiêu chí lọc giao nhau</b> và đánh dấu các điều kiện. Kết quả chỉ gồm mã đạt <b>tất cả</b> điều kiện đã chọn. Ví dụ: Thanh khoản + Leader Track + Risk hợp lệ.</p></div></div><p>Ở <b>Kết quả lọc kỹ thuật</b>, bạn có thể tìm mã/ngành, chọn sàn HOSE/HNX/UPCOM, xem nhóm đã lưu hoặc xuất CSV. Nút × bỏ một điều kiện; <b>Xóa tất cả</b> bỏ toàn bộ lựa chọn. Nếu không còn mã, bỏ bớt điều kiện và kiểm tra nhóm ngày đang dùng.</p><p><b>SEPA</b> là cách tiếp cận điểm vào có tiêu chí cụ thể (Specific Entry Point Analysis); <b>Donchian</b> là kênh đỉnh/đáy trong một cửa sổ phiên; <b>Darvas</b> là hộp giá tích lũy. Các nhóm này giúp tìm cấu trúc gần hoặc vượt biên giá. <b>RS Survivor</b> là mã giữ sức mạnh tương đối khi thị trường yếu; <b>Pullback</b> là nhịp điều chỉnh trong cấu trúc giá.</p><p><b>Leader Track</b> là nhóm sức mạnh tương đối đạt chuẩn; <b>Early Watch</b> là nhóm còn sớm, đang cải thiện nhưng chưa đạt chuẩn Leader. <b>A+/A</b> là hạng điểm tổng hợp cao. <b>Avoid/Warning</b> là nhóm có dấu hiệu cấu trúc hoặc rủi ro cần chú ý, không phải nhóm ưu tiên mua.</p></section><section class="guide-section" id="dashboard"><h2>5. Đọc thị trường trước từng mã</h2><p><b>Dashboard Pro</b> tổng hợp bối cảnh; <b>Market Classic</b> là màn hình tổng quan bổ sung. Trong Screener, <b>Market Regime Engine</b> diễn giải trạng thái thị trường.</p><table><thead><tr><th>Mục</th><th>Nghĩa và lợi ích</th><th>Khi nào xem?</th></tr></thead><tbody><tr><td>Market Regime</td><td>Chế độ thị trường: Uptrend = tăng; Early Recovery = hồi phục sớm; Sideway/Neutral = đi ngang; Downtrend = giảm; Distribution = phân phối; Capitulation = bán tháo.</td><td>Đầu mỗi lần xem web, để đặt mẫu hình cổ phiếu vào đúng bối cảnh.</td></tr><tr><td>Market Health</td><td>Điểm sức khỏe thị trường của mô hình, tổng hợp nhiều yếu tố; không phải xác suất thị trường sẽ tăng.</td><td>Khi so sánh bối cảnh giữa các lần cập nhật.</td></tr><tr><td>Breadth &gt; MA50 / MA200</td><td>Độ rộng: tỷ lệ mã trong tập phân tích nằm trên đường trung bình 50/200 phiên. Cho biết mức tăng có lan tỏa hay chỉ tập trung ở vài mã.</td><td>Khi chỉ số tăng nhưng danh sách cổ phiếu mạnh lại ít.</td></tr><tr><td>Distribution Days</td><td>Số phiên giảm kèm khối lượng lớn theo quy tắc của engine, gợi ý áp lực bán.</td><td>Khi đánh giá sức bền xu hướng; nhiều phiên phân phối là bằng chứng cần đối chiếu thêm.</td></tr><tr><td>Sector Rotation</td><td>Luân chuyển ngành; so sánh sức mạnh các nhóm ngành trong dữ liệu đang có.</td><td>Sau khi đọc thị trường, trước khi chọn mã cùng ngành.</td></tr><tr><td>O’Neil Market / Rally Attempt / Follow-through</td><td>Theo dõi nỗ lực hồi phục và phiên xác nhận đà hồi phục theo quy tắc gần đúng của mô hình.</td><td>Sau một nhịp giảm; không coi một nhãn xác nhận là bảo đảm xu hướng mới.</td></tr></tbody></table></section><section class="guide-section" id="scores"><h2>6. Đọc thẻ cổ phiếu và điểm số</h2><table><thead><tr><th>Thông tin</th><th>Hiểu thế nào?</th><th>Giúp trả lời câu hỏi nào?</th></tr></thead><tbody><tr><td>Giá; GTGD TB20</td><td>Giá tại ngày dữ liệu; giá trị giao dịch trung bình 20 phiên, đơn vị tỷ đồng.</td><td>Mã có mức giao dịch phù hợp để nghiên cứu tiếp không?</td></tr><tr><td>Trend / Stage 2</td><td>Xu hướng / giai đoạn tăng giá theo bộ quy tắc. MA là đường trung bình giá.</td><td>Giá đang theo xu hướng hay còn yếu/đi ngang?</td></tr><tr><td>RS Percentile</td><td>Thứ hạng sức mạnh tương đối trong tập mã đang phân tích. Ví dụ 90 là thứ hạng cao, không phải tăng 90% hay có 90% khả năng thắng.</td><td>Mã mạnh tương đối so với các mã khác không?</td></tr><tr><td>RS 3M / 6M; RS Trend</td><td>Hiệu suất tương đối ở khoảng 3/6 tháng; xu hướng cải thiện hoặc suy yếu của sức mạnh đó.</td><td>Sức mạnh có đang bền và cải thiện không? Đọc cùng ngày benchmark.</td></tr><tr><td>Cách đỉnh 52W</td><td>Khoảng cách giá tới đỉnh trong cửa sổ lịch sử tối đa khoảng 52 tuần.</td><td>Giá còn xa hay đã gần vùng đỉnh cũ?</td></tr><tr><td>Base / VCP; Breakout</td><td>Nền giá / co hẹp biến động; trạng thái tiến sát hoặc vượt vùng giá kích hoạt.</td><td>Cấu trúc đang hình thành hay đã vượt nền? Khối lượng có hỗ trợ không?</td></tr><tr><td>Setup; Grade</td><td>Setup = cấu trúc được nhận diện; Grade = hạng tổng hợp A+, A…</td><td>Nên mở mã nào để kiểm tra chi tiết trước?</td></tr><tr><td>Tracker Score</td><td>Điểm tổng hợp của engine; không phải phần trăm lợi nhuận kỳ vọng.</td><td>Mức ưu tiên nghiên cứu trong bộ lọc hiện tại.</td></tr><tr><td>Market Fit / Regime Fit</td><td>Mức phù hợp của cấu trúc cổ phiếu với môi trường thị trường hiện tại.</td><td>Mẫu hình này có phù hợp bối cảnh chung không?</td></tr><tr><td>Risk Score</td><td>Điểm chất lượng rủi ro theo mô hình; điểm cao thường thể hiện cấu trúc rủi ro được đánh giá thuận lợi hơn.</td><td>Chất lượng kế hoạch giá/stop có đáng kiểm tra tiếp?</td></tr><tr><td>Risk %</td><td>Khoảng cách từ giá tới stop tham khảo, tính theo phần trăm giá. Khác với Risk Score.</td><td>Giá cần đi ngược bao nhiêu để chạm stop? Chưa phải tỷ lệ mất của toàn danh mục.</td></tr><tr><td>Action</td><td>Gợi ý trạng thái theo dõi của engine, như ưu tiên watchlist hoặc chờ xác nhận.</td><td>Bước kiểm tra tiếp theo là gì? Đây không phải lệnh giao dịch tự động.</td></tr></tbody></table></section><section class="guide-section" id="stock"><h2>7. Chi tiết: kiểm tra biểu đồ và rủi ro</h2><p>Bấm <b>Chi tiết</b> trên thẻ hoặc tìm mã ở headline. Đối chiếu ngày, giá, biểu đồ, các điểm thành phần và <b>Ghi chú Tracker</b>.</p><ul><li><b>Pivot:</b> vùng giá kích hoạt tham khảo của cấu trúc. “Gần pivot” chưa đồng nghĩa đã vượt.</li><li><b>Stop:</b> mức giá giả định để kiểm soát bất lợi khi cấu trúc sai; không bảo đảm thực hiện được đúng giá.</li><li><b>Target:</b> mục tiêu giá tính theo mô hình, không phải dự báo chắc chắn.</li><li><b>R/R — Reward/Risk:</b> tỷ lệ lợi nhuận tiềm năng so với rủi ro giá giả định. Ví dụ mua giả định 100, stop 95, target 110 thì R/R = 10/5 = 2, chưa tính chi phí và trượt giá.</li><li><b>ATR — Average True Range:</b> biên độ dao động thực trung bình; ATR% cao cho thấy giá dao động mạnh hơn, không cho biết hướng tiếp theo.</li></ul><p>Nếu điểm cao nhưng stop quá xa hoặc breakout thiếu khối lượng, ghi lại điều kiện cần xác nhận thêm thay vì chỉ dựa vào hạng A.</p></section><section class="guide-section" id="lab"><h2>8. Research Lab: dùng chỉ báo nào, khi nào?</h2><p><b>Research Lab</b> là nơi nghiên cứu sâu từng mã. Chọn mã trong danh sách; nếu đang tính, chờ engine hoàn tất hoặc dùng nút tính lại. “Không có bằng chứng” không đồng nghĩa dữ liệu giá bằng 0.</p><table><thead><tr><th>Thuật ngữ</th><th>Ý nghĩa</th><th>Khi xem và để làm gì</th></tr></thead><tbody><tr><td>MTF — Multi-Timeframe</td><td>Nhiều khung thời gian: ngày, tuần, tháng. Aligned Bullish = cùng thiên về xu hướng tăng.</td><td>Xem đầu tiên để phát hiện xu hướng ngắn hạn ngược dài hạn.</td></tr><tr><td>RS — Relative Strength</td><td>Sức mạnh tương đối so với benchmark (chỉ số chuẩn).</td><td>So sánh các mã có cấu trúc tương tự để biết mã nào dẫn dắt.</td></tr><tr><td>Volume Intelligence; RelVol</td><td>Phân tích khối lượng; khối lượng tương đối so với bình quân. Dry-up = khối lượng cạn; Climax = đột biến cực lớn.</td><td>Khi kiểm tra vượt nền hoặc nhịp nghỉ; khối lượng lớn có thể là mua hoặc bán, cần xem hướng giá.</td></tr><tr><td>Bollinger Bands; Squeeze</td><td>Dải bao quanh trung bình giá theo độ biến động; Squeeze = dải co hẹp.</td><td>Khi tìm giai đoạn biến động giảm; co hẹp không tự dự báo hướng phá vỡ.</td></tr><tr><td>AVWAP — Anchored Volume Weighted Average Price</td><td>Giá trung bình có trọng số khối lượng, tính từ một mốc neo.</td><td>Đối chiếu vị trí giá so với vùng giá vốn ước tính từ mốc đó; không coi là hỗ trợ tuyệt đối.</td></tr><tr><td>VCP — Volatility Contraction Pattern</td><td>Mẫu co hẹp biến động.</td><td>Khi đọc nền giá; xem độ co hẹp, khối lượng và pivot cùng nhau.</td></tr><tr><td>O’Neil patterns</td><td>Cup with Handle = cốc tay cầm; Flat Base = nền phẳng; Double Bottom = hai đáy.</td><td>Khi kiểm tra cấu trúc nền trên biểu đồ. Nhãn nhận diện tự động là ứng viên cần xác minh.</td></tr><tr><td>Wyckoff; Spring; Test; SOS</td><td>Khung đọc cung cầu; Spring = rũ xuống dưới vùng hỗ trợ rồi hồi; Test = kiểm tra cung; SOS = dấu hiệu sức mạnh.</td><td>Ở vùng tích lũy/đi ngang; đọc cả diễn biến trước và sau sự kiện.</td></tr><tr><td>Weinstein Stage</td><td>Giai đoạn 1 tạo nền, 2 tăng, 3 phân phối, 4 giảm theo mô hình.</td><td>Đánh giá vị trí trong chu kỳ xu hướng, đặc biệt khi so ngày với tuần.</td></tr><tr><td>Elder; RSI; Momentum</td><td>Cách đọc xu hướng/động lượng; RSI là chỉ số sức mạnh tương đối của chính biến động giá, khác RS so với thị trường.</td><td>Khi đánh giá nhịp tăng/giảm ngắn hạn. Quá mua/quá bán không tự là lệnh bán/mua.</td></tr><tr><td>Confluence; Evidence; Violations</td><td>Đồng thuận nhiều nhóm chỉ báo; bằng chứng hỗ trợ; điều kiện chưa đạt hoặc vi phạm.</td><td>Xem cuối cùng để tổng hợp. Nhiều chỉ báo có thể cùng dựa trên giá nên không hoàn toàn độc lập.</td></tr><tr><td>Confidence; Base Quality; AI-Lite</td><td>Điểm mức khớp mẫu, chất lượng nền và phần diễn giải tự động của engine.</td><td>Dùng để ưu tiên kiểm tra; không đọc “confidence 80” thành xác suất thắng 80%.</td></tr></tbody></table></section><section class="guide-section" id="example"><h2>9. Ví dụ đọc một mã — số giả định</h2><p>Mã ABC có <b>D-1</b>, GTGD TB20 <b>30 tỷ</b>, RS Percentile <b>85</b>, Stage 2, “Gần pivot”, Tracker Score <b>75</b>, Market Fit <b>45</b> và Risk <b>8%</b>.</p><ol><li>Dữ liệu là phiên trước: chưa biết hôm nay mã còn giữ cấu trúc này không.</li><li>Thanh khoản và RS giúp mã đáng nghiên cứu, nhưng chưa xác nhận điểm vào.</li><li>“Gần pivot” nghĩa chưa phải breakout được xác nhận.</li><li>Market Fit thấp hơn điểm tổng hợp: cần đọc lại bối cảnh thị trường.</li><li>Risk 8% là khoảng giá tới stop giả định, không phải xác suất thua 8%.</li></ol><p>Kết quả sử dụng hợp lý trong web: lưu theo dõi, ghi điều kiện cần kiểm tra ở lần cập nhật tiếp theo, rồi đối chiếu biểu đồ và khối lượng.</p></section><section class="guide-section" id="watch"><h2>10. Watchlist và Settings</h2><ul><li><b>Watchlist — danh sách theo dõi:</b> bấm Lưu trên thẻ; ghi luận điểm, vùng giá quan tâm và điều kiện thay đổi nhận định. Lưu mã không tạo giao dịch.</li><li><b>Settings — cài đặt:</b> chọn Dark hoặc Soft Light. Dùng Xuất Backup JSON để sao lưu dữ liệu cá nhân, Khôi phục để nạp lại. Bản sao lưu không nhúng toàn bộ lịch sử giá CSV.</li></ul><p>Dữ liệu cá nhân được lưu trong trình duyệt. Chuyển máy/trình duyệt hoặc xóa dữ liệu web có thể làm mất thông tin đã lưu; hãy xuất bản sao lưu khi cần chuyển. Menu hiện tại không còn Strategy, Research riêng, Portfolio và Alerts; <b>Research Lab vẫn có</b>.</p></section><section class="guide-section" id="help"><h2>11. Khi kết quả khác kỳ vọng</h2><ul><li><b>Không có mã:</b> kiểm tra nguồn/ngày dữ liệu; trở lại Cùng kỳ RS / D0; bỏ bớt điều kiện giao nhau; xem ngưỡng trong Cấu hình bộ lọc.</li><li><b>Số mã ở hai nơi khác nhau:</b> Pipeline là từng tiêu chí riêng, Full Engine là phần giao nhau; các tab sàn/tìm kiếm còn có thể lọc tiếp. Các ô tổng quan có thể dùng quy tắc tổng hợp khác nhóm pipeline.</li><li><b>Chỉ số và cổ phiếu khác ngày:</b> đọc ngày trên từng thẻ, chờ lần cập nhật sau trước khi so tín hiệu thời điểm.</li><li><b>Ngày chuẩn vẫn cũ dù D0:</b> D0 chỉ là ngày chuẩn của dữ liệu đang có. Kiểm tra nguồn và ngày thực, tải lại trang nếu cần.</li><li><b>Không thấy nội dung:</b> mở nút thu gọn ở góc khối. Sau bản cập nhật web, Ctrl + F5 giúp tải lại các tệp mới.</li><li><b>Dấu “—” hoặc thiếu điểm:</b> chưa có kết quả hợp lệ/đủ dữ liệu cho mục đó; không tự quy thành điểm 0.</li></ul></section></article>
+<article class="doc tracker-current-guide"><header><p class="guide-eyebrow">HƯỚNG DẪN TRACKER</p><h1>Đọc Tracker từ dữ liệu đến danh sách theo dõi</h1><p>Hướng dẫn cho người mới: bắt đầu bằng 5 bước, sau đó tra cứu chỉ số khi cần. Tên tiếng Anh được giữ để bạn đối chiếu đúng với giao diện.</p></header><section class="guide-section" id="first"><h2>1. Bắt đầu trên web</h2><p>Tracker giúp sàng lọc và nghiên cứu cổ phiếu Việt Nam. Bạn không cần cài phần mềm hay chạy file Python để dùng trang này.</p><ol><li>Mở <a href="https://kalm-d.github.io/tracker/">Tracker</a>, chờ nguồn dữ liệu xuất hiện cạnh VNINDEX. Đọc cả <b>ngày dữ liệu chỉ số</b> và <b>nguồn dữ liệu</b>.</li><li>Mở <b>Chi tiết</b> ở thanh dữ liệu để kiểm tra phạm vi và độ cập nhật.</li><li>Xem <b>Thị trường</b> để hiểu thị trường chung trước khi xem từng mã.</li><li>Trở lại <b>Sàng lọc</b>, chọn Mã mạnh, Vượt nền, Đã lưu hoặc Xếp hạng mẫu hình. Bấm vào mã để xem biểu đồ và kế hoạch.</li><li>Muốn mã thỏa nhiều điều kiện cùng lúc, mở <b>Lọc nâng cao → Tiêu chí lọc giao nhau</b>.</li></ol><p class="guide-note">Các số và trạng thái là kết quả tính toán từ dữ liệu đang nạp, không phải giá trực tiếp hay cam kết kết quả giao dịch.</p></section><section class="guide-section" id="workflow"><h2>2. Quy trình đọc trong 5 bước</h2><ol><li><b>Dữ liệu có dùng được không?</b> Xem ngày từng mã và D0/D-1; dữ liệu cũ thì chưa diễn giải tín hiệu như vừa xảy ra.</li><li><b>Thị trường đang thuận hay khó?</b> Xem Market Regime, Market Health và Breadth. Một mã mạnh trong thị trường yếu cần được đọc khác với cùng mã trong thị trường tăng.</li><li><b>Mã có dễ giao dịch và có xu hướng không?</b> Xem GTGD TB20, Trend/Stage, RS Percentile. Đây là bước thu hẹp danh sách nghiên cứu.</li><li><b>Có cấu trúc đáng theo dõi không?</b> Xem Base/VCP, Breakout, khối lượng và Research Lab. Kiểm tra bằng biểu đồ, không chỉ nhìn tên mẫu hình.</li><li><b>Nếu nhận định sai thì bất lợi tới đâu?</b> Xem Pivot, Stop, Risk %, ATR và R/R trong Chi tiết. Sau đó lưu Watchlist cùng lý do theo dõi.</li></ol><p>Người mới nên bắt đầu với ngày dữ liệu → thanh khoản → xu hướng → RS → rủi ro. Chưa cần đọc toàn bộ chỉ báo nâng cao cùng lúc.</p></section><section class="guide-section" id="data"><h2>3. Ngày dữ liệu: D0 và D-1</h2><p><b>D0</b> là ngày chuẩn của bộ dữ liệu; <b>D-1</b> là phiên giao dịch liền trước trong lịch dữ liệu. Đây không nhất thiết là hôm nay và hôm qua theo lịch. Qua cuối tuần, phiên liền trước thường là thứ Sáu.</p><p>Mặc định bộ lọc dùng <b>Cùng kỳ RS / D0</b>: ngày cuối và toàn bộ cửa sổ 63/126 phiên phải khớp benchmark. D0 một mình chưa đủ nếu thiếu thanh lịch sử. Thứ hạng, Tracker Score, Market Health và ngành chỉ mô tả tập đủ dữ liệu; luôn đọc độ phủ, không suy thành toàn thị trường. Mã thiếu kỳ vẫn giữ trong Global Search và Watchlist, với giá/ngày quan sát cùng lý do chưa có điểm hiện hành. Kỳ RS12M chưa đủ dữ liệu hiển thị rõ, không điền số không.</p><p>Lịch dự kiến hiển thị trên web là <b>10:40 và 15:00, thứ Hai–thứ Sáu, giờ Việt Nam</b>. Đây là lịch cập nhật, không bảo đảm dữ liệu đã tải xong đúng phút đó. Luôn đọc ngày thực tế trên thẻ và nguồn ở headline. Ngày của VNINDEX có thể chậm hơn cổ phiếu.</p><ul><li><b>D-2 đến D-5 / Trễ &gt; 5 phiên:</b> nhóm dữ liệu cũ để kiểm tra, không đọc như tín hiệu mới.</li><li><b>Thiếu lịch sử:</b> chưa đủ số phiên để tính đầy đủ các điều kiện dài hạn như MA200.</li><li><b>Sau ngày chuẩn:</b> cần kiểm tra ngày dữ liệu, không tự coi là mã tốt hơn.</li><li><b>Mã không hợp lệ:</b> không thuộc định dạng cổ phiếu cơ sở mà bộ lọc hỗ trợ.</li></ul><p>Các ô Data Quality dùng để kiểm tra nhóm dữ liệu thô. Mở <b>Tham chiếu phiên trước</b> để tính toàn bộ tập đủ dữ liệu của phiên đó, không xếp riêng chỉ các mã bị trễ rồi ghép vào hiện tại. Chọn lại Cùng kỳ RS / D0 để trở về phiên chuẩn. Cả snapshot vẫn có thể cũ; đọc ngày thực tế và trạng thái FRESH/DELAYED/STALE.</p></section><section class="guide-section" id="screener"><h2>4. Pipeline và Full Engine khác nhau thế nào?</h2><div class="guide-compare"><div><h3>Pipeline: xem riêng từng tiêu chí</h3><p>Bấm mũi tên của Thanh khoản, Leader Track, Base/VCP… để xem các mã đạt tiêu chí đó. Thẻ có giá, ngành, ngày, RS, điểm số và rủi ro. Nhấn <b>Xem thêm</b> để nạp tiếp danh sách dài. Mở hai mục không tự kết hợp điều kiện.</p></div><div><h3>Full Engine: tìm phần giao nhau</h3><p>Mở <b>Chọn tiêu chí lọc giao nhau</b> và đánh dấu các điều kiện. Kết quả chỉ gồm mã đạt <b>tất cả</b> điều kiện đã chọn. Ví dụ: Thanh khoản + Leader Track + Risk hợp lệ.</p></div></div><p>Ở <b>Sàng lọc</b>, bạn có thể lọc theo ngành, chọn sàn HOSE/HNX/UPCOM, xem nhóm đã lưu hoặc xuất CSV. Nút × bỏ một điều kiện; <b>Xóa tất cả</b> bỏ toàn bộ lựa chọn. Nếu không còn mã, bỏ bớt điều kiện và kiểm tra nhóm ngày đang dùng.</p><p><b>SEPA</b> là cách tiếp cận điểm vào có tiêu chí cụ thể (Specific Entry Point Analysis); <b>Donchian</b> là kênh đỉnh/đáy trong một cửa sổ phiên; <b>Darvas</b> là hộp giá tích lũy. Các nhóm này giúp tìm cấu trúc gần hoặc vượt biên giá. <b>RS Survivor</b> là mã giữ sức mạnh tương đối khi thị trường yếu; <b>Pullback</b> là nhịp điều chỉnh trong cấu trúc giá.</p><p><b>Leader Track</b> là nhóm sức mạnh tương đối đạt chuẩn; <b>Early Watch</b> là nhóm còn sớm, đang cải thiện nhưng chưa đạt chuẩn Leader. <b>A+/A</b> là hạng điểm tổng hợp cao. <b>Avoid/Warning</b> là nhóm có dấu hiệu cấu trúc hoặc rủi ro cần chú ý, không phải nhóm ưu tiên mua.</p></section><section class="guide-section" id="dashboard"><h2>5. Đọc thị trường trước từng mã</h2><p><b>Thị trường</b> tổng hợp bối cảnh, tín hiệu O’Neil, độ rộng, xoay vòng ngành và các bảng xếp hạng.</p><table><thead><tr><th>Mục</th><th>Nghĩa và lợi ích</th><th>Khi nào xem?</th></tr></thead><tbody><tr><td>Market Regime</td><td>Chế độ thị trường: Uptrend = tăng; Early Recovery = hồi phục sớm; Sideway/Neutral = đi ngang; Downtrend = giảm; Distribution = phân phối; Capitulation = bán tháo.</td><td>Đầu mỗi lần xem web, để đặt mẫu hình cổ phiếu vào đúng bối cảnh.</td></tr><tr><td>Market Health</td><td>Điểm sức khỏe thị trường của mô hình, tổng hợp nhiều yếu tố; không phải xác suất thị trường sẽ tăng.</td><td>Khi so sánh bối cảnh giữa các lần cập nhật.</td></tr><tr><td>Breadth &gt; MA50 / MA200</td><td>Độ rộng: tỷ lệ mã trong tập phân tích nằm trên đường trung bình 50/200 phiên. Cho biết mức tăng có lan tỏa hay chỉ tập trung ở vài mã.</td><td>Khi chỉ số tăng nhưng danh sách cổ phiếu mạnh lại ít.</td></tr><tr><td>Distribution Days</td><td>Số phiên giảm kèm khối lượng lớn theo quy tắc của engine, gợi ý áp lực bán.</td><td>Khi đánh giá sức bền xu hướng; nhiều phiên phân phối là bằng chứng cần đối chiếu thêm.</td></tr><tr><td>Sector Rotation</td><td>Luân chuyển ngành; so sánh sức mạnh các nhóm ngành trong dữ liệu đang có.</td><td>Sau khi đọc thị trường, trước khi chọn mã cùng ngành.</td></tr><tr><td>O’Neil Market / Rally Attempt / Follow-through</td><td>Theo dõi nỗ lực hồi phục và phiên xác nhận đà hồi phục theo quy tắc gần đúng của mô hình.</td><td>Sau một nhịp giảm; không coi một nhãn xác nhận là bảo đảm xu hướng mới.</td></tr></tbody></table></section><section class="guide-section" id="scores"><h2>6. Đọc thẻ cổ phiếu và điểm số</h2><table><thead><tr><th>Thông tin</th><th>Hiểu thế nào?</th><th>Giúp trả lời câu hỏi nào?</th></tr></thead><tbody><tr><td>Giá; GTGD TB20</td><td>Giá tại ngày dữ liệu; giá trị giao dịch trung bình 20 phiên, đơn vị tỷ đồng.</td><td>Mã có mức giao dịch phù hợp để nghiên cứu tiếp không?</td></tr><tr><td>Trend / Stage 2</td><td>Xu hướng / giai đoạn tăng giá theo bộ quy tắc. MA là đường trung bình giá.</td><td>Giá đang theo xu hướng hay còn yếu/đi ngang?</td></tr><tr><td>RS Percentile</td><td>Thứ hạng sức mạnh tương đối trong tập mã đang phân tích. Ví dụ 90 là thứ hạng cao, không phải tăng 90% hay có 90% khả năng thắng.</td><td>Mã mạnh tương đối so với các mã khác không?</td></tr><tr><td>RS 3M / 6M; RS Trend</td><td>Hiệu suất tương đối ở khoảng 3/6 tháng; xu hướng cải thiện hoặc suy yếu của sức mạnh đó.</td><td>Sức mạnh có đang bền và cải thiện không? Đọc cùng ngày benchmark.</td></tr><tr><td>Cách đỉnh 52W</td><td>Khoảng cách giá tới đỉnh trong cửa sổ lịch sử tối đa khoảng 52 tuần.</td><td>Giá còn xa hay đã gần vùng đỉnh cũ?</td></tr><tr><td>Base / VCP; Breakout</td><td>Nền giá / co hẹp biến động; trạng thái tiến sát hoặc vượt vùng giá kích hoạt.</td><td>Cấu trúc đang hình thành hay đã vượt nền? Khối lượng có hỗ trợ không?</td></tr><tr><td>Setup; Grade</td><td>Setup = cấu trúc được nhận diện; Grade = hạng tổng hợp A+, A…</td><td>Nên mở mã nào để kiểm tra chi tiết trước?</td></tr><tr><td>Tracker Score</td><td>Điểm tổng hợp của engine; không phải phần trăm lợi nhuận kỳ vọng.</td><td>Mức ưu tiên nghiên cứu trong bộ lọc hiện tại.</td></tr><tr><td>Market Fit / Regime Fit</td><td>Mức phù hợp của cấu trúc cổ phiếu với môi trường thị trường hiện tại.</td><td>Mẫu hình này có phù hợp bối cảnh chung không?</td></tr><tr><td>Risk Score</td><td>Điểm chất lượng rủi ro theo mô hình; điểm cao thường thể hiện cấu trúc rủi ro được đánh giá thuận lợi hơn.</td><td>Chất lượng kế hoạch giá/stop có đáng kiểm tra tiếp?</td></tr><tr><td>Risk %</td><td>Khoảng cách từ giá tới stop tham khảo, tính theo phần trăm giá. Khác với Risk Score.</td><td>Giá cần đi ngược bao nhiêu để chạm stop? Chưa phải tỷ lệ mất của toàn danh mục.</td></tr><tr><td>Action</td><td>Gợi ý trạng thái theo dõi của engine, như ưu tiên watchlist hoặc chờ xác nhận.</td><td>Bước kiểm tra tiếp theo là gì? Đây không phải lệnh giao dịch tự động.</td></tr></tbody></table></section><section class="guide-section" id="stock"><h2>7. Chi tiết: kiểm tra biểu đồ và rủi ro</h2><p>Bấm vào <b>mã</b> trong bảng hoặc tìm mã ở headline. Đối chiếu ngày, giá, biểu đồ, các điểm thành phần và <b>Ghi chú Tracker</b>.</p><ul><li><b>Pivot:</b> vùng giá kích hoạt tham khảo của cấu trúc. “Gần pivot” chưa đồng nghĩa đã vượt.</li><li><b>Stop:</b> mức giá giả định để kiểm soát bất lợi khi cấu trúc sai; không bảo đảm thực hiện được đúng giá.</li><li><b>Target:</b> mục tiêu giá tính theo mô hình, không phải dự báo chắc chắn.</li><li><b>R/R — Reward/Risk:</b> tỷ lệ lợi nhuận tiềm năng so với rủi ro giá giả định. Ví dụ mua giả định 100, stop 95, target 110 thì R/R = 10/5 = 2, chưa tính chi phí và trượt giá.</li><li><b>ATR — Average True Range:</b> biên độ dao động thực trung bình; ATR% cao cho thấy giá dao động mạnh hơn, không cho biết hướng tiếp theo.</li></ul><p>Nếu điểm cao nhưng stop quá xa hoặc breakout thiếu khối lượng, ghi lại điều kiện cần xác nhận thêm thay vì chỉ dựa vào hạng A.</p></section><section class="guide-section" id="lab"><h2>8. Research Lab: dùng chỉ báo nào, khi nào?</h2><p><b>Research Lab</b> là nơi nghiên cứu sâu từng mã. Chọn mã trong danh sách; nếu đang tính, chờ engine hoàn tất hoặc dùng nút tính lại. “Không có bằng chứng” không đồng nghĩa dữ liệu giá bằng 0.</p><table><thead><tr><th>Thuật ngữ</th><th>Ý nghĩa</th><th>Khi xem và để làm gì</th></tr></thead><tbody><tr><td>MTF — Multi-Timeframe</td><td>Nhiều khung thời gian: ngày, tuần, tháng. Aligned Bullish = cùng thiên về xu hướng tăng.</td><td>Xem đầu tiên để phát hiện xu hướng ngắn hạn ngược dài hạn.</td></tr><tr><td>RS — Relative Strength</td><td>Sức mạnh tương đối so với benchmark (chỉ số chuẩn).</td><td>So sánh các mã có cấu trúc tương tự để biết mã nào dẫn dắt.</td></tr><tr><td>Volume Intelligence; RelVol</td><td>Phân tích khối lượng; khối lượng tương đối so với bình quân. Dry-up = khối lượng cạn; Climax = đột biến cực lớn.</td><td>Khi kiểm tra vượt nền hoặc nhịp nghỉ; khối lượng lớn có thể là mua hoặc bán, cần xem hướng giá.</td></tr><tr><td>Bollinger Bands; Squeeze</td><td>Dải bao quanh trung bình giá theo độ biến động; Squeeze = dải co hẹp.</td><td>Khi tìm giai đoạn biến động giảm; co hẹp không tự dự báo hướng phá vỡ.</td></tr><tr><td>AVWAP — Anchored Volume Weighted Average Price</td><td>Giá trung bình có trọng số khối lượng, tính từ một mốc neo.</td><td>Đối chiếu vị trí giá so với vùng giá vốn ước tính từ mốc đó; không coi là hỗ trợ tuyệt đối.</td></tr><tr><td>VCP — Volatility Contraction Pattern</td><td>Mẫu co hẹp biến động.</td><td>Khi đọc nền giá; xem độ co hẹp, khối lượng và pivot cùng nhau.</td></tr><tr><td>O’Neil patterns</td><td>Cup with Handle = cốc tay cầm; Flat Base = nền phẳng; Double Bottom = hai đáy.</td><td>Khi kiểm tra cấu trúc nền trên biểu đồ. Nhãn nhận diện tự động là ứng viên cần xác minh.</td></tr><tr><td>Wyckoff; Spring; Test; SOS</td><td>Khung đọc cung cầu; Spring = rũ xuống dưới vùng hỗ trợ rồi hồi; Test = kiểm tra cung; SOS = dấu hiệu sức mạnh.</td><td>Ở vùng tích lũy/đi ngang; đọc cả diễn biến trước và sau sự kiện.</td></tr><tr><td>Weinstein Stage</td><td>Giai đoạn 1 tạo nền, 2 tăng, 3 phân phối, 4 giảm theo mô hình.</td><td>Đánh giá vị trí trong chu kỳ xu hướng, đặc biệt khi so ngày với tuần.</td></tr><tr><td>Elder; RSI; Momentum</td><td>Cách đọc xu hướng/động lượng; RSI là chỉ số sức mạnh tương đối của chính biến động giá, khác RS so với thị trường.</td><td>Khi đánh giá nhịp tăng/giảm ngắn hạn. Quá mua/quá bán không tự là lệnh bán/mua.</td></tr><tr><td>Confluence; Evidence; Violations</td><td>Đồng thuận nhiều nhóm chỉ báo; bằng chứng hỗ trợ; điều kiện chưa đạt hoặc vi phạm.</td><td>Xem cuối cùng để tổng hợp. Nhiều chỉ báo có thể cùng dựa trên giá nên không hoàn toàn độc lập.</td></tr><tr><td>Confidence; Base Quality; AI-Lite</td><td>Điểm mức khớp mẫu, chất lượng nền và phần diễn giải tự động của engine.</td><td>Dùng để ưu tiên kiểm tra; không đọc “confidence 80” thành xác suất thắng 80%.</td></tr></tbody></table></section><section class="guide-section" id="example"><h2>9. Ví dụ đọc một mã — số giả định</h2><p>Mã ABC có <b>D-1</b>, GTGD TB20 <b>30 tỷ</b>, RS Percentile <b>85</b>, Stage 2, “Gần pivot”, Tracker Score <b>75</b>, Market Fit <b>45</b> và Risk <b>8%</b>.</p><ol><li>Dữ liệu là phiên trước: chưa biết hôm nay mã còn giữ cấu trúc này không.</li><li>Thanh khoản và RS giúp mã đáng nghiên cứu, nhưng chưa xác nhận điểm vào.</li><li>“Gần pivot” nghĩa chưa phải breakout được xác nhận.</li><li>Market Fit thấp hơn điểm tổng hợp: cần đọc lại bối cảnh thị trường.</li><li>Risk 8% là khoảng giá tới stop giả định, không phải xác suất thua 8%.</li></ol><p>Kết quả sử dụng hợp lý trong web: lưu theo dõi, ghi điều kiện cần kiểm tra ở lần cập nhật tiếp theo, rồi đối chiếu biểu đồ và khối lượng.</p></section><section class="guide-section" id="watch"><h2>10. Watchlist và Settings</h2><ul><li><b>Watchlist — danh sách theo dõi:</b> bấm Lưu trên thẻ; ghi luận điểm, vùng giá quan tâm và điều kiện thay đổi nhận định. Lưu mã không tạo giao dịch.</li><li><b>Settings — cài đặt:</b> chọn Dark hoặc Soft Light. Dùng Xuất Backup JSON để sao lưu dữ liệu cá nhân, Khôi phục để nạp lại. Bản sao lưu không nhúng toàn bộ lịch sử giá CSV.</li></ul><p>Dữ liệu cá nhân được lưu trong trình duyệt. Chuyển máy/trình duyệt hoặc xóa dữ liệu web có thể làm mất thông tin đã lưu; hãy xuất bản sao lưu khi cần chuyển. Cảnh báo cuối phiên được quản lý trong Theo dõi; nghiên cứu chuyên sâu mở từ chi tiết mã.</p></section><section class="guide-section" id="help"><h2>11. Khi kết quả khác kỳ vọng</h2><ul><li><b>Không có mã:</b> kiểm tra nguồn/ngày dữ liệu; trở lại Cùng kỳ RS / D0; bỏ bớt điều kiện giao nhau; xem ngưỡng trong Cấu hình bộ lọc.</li><li><b>Số mã ở hai nơi khác nhau:</b> Pipeline là từng tiêu chí riêng, Full Engine là phần giao nhau; các tab sàn/tìm kiếm còn có thể lọc tiếp. Các ô tổng quan có thể dùng quy tắc tổng hợp khác nhóm pipeline.</li><li><b>Chỉ số và cổ phiếu khác ngày:</b> đọc ngày trên từng thẻ, chờ lần cập nhật sau trước khi so tín hiệu thời điểm.</li><li><b>Ngày chuẩn vẫn cũ dù D0:</b> D0 chỉ là ngày chuẩn của dữ liệu đang có. Kiểm tra nguồn và ngày thực, tải lại trang nếu cần.</li><li><b>Không thấy nội dung:</b> mở nút thu gọn ở góc khối. Sau bản cập nhật web, Ctrl + F5 giúp tải lại các tệp mới.</li><li><b>Dấu “—” hoặc thiếu điểm:</b> chưa có kết quả hợp lệ/đủ dữ liệu cho mục đó; không tự quy thành điểm 0.</li></ul></section></article>
 </script>
 <script id="trackerV2App">
 'use strict';
@@ -8945,9 +9025,9 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
     try{
       do{
         advancedPending=false;advancedActiveVersion=TrackerViewRuntime.version();
-        const source=state.metrics,raw=state.rawRows,m=currentMetrics();advMap.clear();advancedRevision++;if(!m.length){meta.status='idle';meta.market=null;renderStatus();break}
+        const source=state.metrics,raw=state.rawRows,m=currentMetrics();advMap.clear();advancedRevision++;if(!m.length){meta.status='idle';meta.market=null;renderCompactPanels();renderStatus();if(document.getElementById('t140-v2dashboard')?.classList.contains('active'))renderV2('dashboard');break}
         const current=()=>source===state.metrics&&raw===state.rawRows,market=cachedMarketHealth();
-        meta.status='running';meta.market=market;renderStatus();
+        meta.status='running';meta.market=market;renderCompactPanels();renderStatus();
         const items=m.map(x=>({ticker:x.ticker,rsPercentile:x.rsPercentile,rows:x.rows||state.series?.get(x.ticker)||[]})).filter(x=>x.rows.length>=30),bench=benchmarkRows();
         const w=createWorker();let result=null;
         if(w){
@@ -8972,9 +9052,9 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
           }
         }
         if(!current()){advancedPending=true;continue}
-        advMap.clear();result.forEach(x=>advMap.set(x.ticker,TrackerAnalysisContext.maskAdvanced(x.adv,state.analysisContext?.periods[x.ticker])));advancedRevision++;meta.status='ready';meta.lastRun=new Date();meta.selected=meta.selected&&advMap.has(meta.selected)?meta.selected:(m.sort((a,b)=>(b.trackerScore||0)-(a.trackerScore||0))[0]?.ticker||items[0]?.ticker);buildNotifications();await cacheAnalytics();
+        advMap.clear();result.forEach(x=>advMap.set(x.ticker,TrackerAnalysisContext.maskAdvanced(x.adv,state.analysisContext?.periods[x.ticker])));advancedRevision++;meta.status='ready';meta.lastRun=new Date();meta.selected=meta.selected&&(advMap.has(meta.selected)||referenceMetric(meta.selected))?meta.selected:(m.sort((a,b)=>(b.trackerScore||0)-(a.trackerScore||0))[0]?.ticker||items[0]?.ticker);buildNotifications();await cacheAnalytics();
         if(!current()){advancedPending=true;continue}
-        advancedComputedVersion=advancedActiveVersion;renderStatus();if(document.getElementById('t140-v2dashboard')?.classList.contains('active'))renderV2('dashboard');if(document.getElementById('t140-v2lab')?.classList.contains('active'))renderV2('lab');renderAdvancedDetail(state.selectedTicker);
+        advancedComputedVersion=advancedActiveVersion;renderCompactPanels();renderStatus();if(document.getElementById('t140-v2dashboard')?.classList.contains('active'))renderV2('dashboard');if(document.getElementById('t140-v2lab')?.classList.contains('active'))renderV2('lab');renderAdvancedDetail(state.selectedTicker);
       }while(advancedPending);
     }catch(err){meta.status='idle';console.warn('Tracker: không hoàn tất lượt tính nâng cao',err);renderStatus()}
     finally{advancedRunning=false}
@@ -9014,8 +9094,8 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
   function injectShell(){
     const nav=document.getElementById('tracker140Nav'),ws=document.getElementById('tracker140Workspace');if(!nav||!ws||document.getElementById('t140-v2dashboard'))return false;
     const marketBtn=nav.querySelector('[data-v="overview"]');if(marketBtn)marketBtn.textContent='Market Classic';
-    const b1=document.createElement('button');b1.className='v2-nav-btn';b1.dataset.v2='dashboard';b1.textContent='Dashboard Pro';const b2=document.createElement('button');b2.className='v2-nav-btn';b2.dataset.v2='lab';b2.textContent='Research Lab';const b3=document.createElement('button');b3.className='v2-nav-btn';b3.dataset.v2='guide';b3.textContent='HDSD';nav.insertBefore(b1,nav.children[1]||null);nav.insertBefore(b2,nav.children[2]||null);document.getElementById('settingsChildren').prepend(b3);const ver=nav.querySelector('.t140-version');if(ver)ver.textContent=window.TRACKER_UI_PREVIEW_LABEL||`Tracker ${VERSION}`;
-    ws.insertAdjacentHTML('beforeend','<section id="t140-v2dashboard" class="t140-view v2-view"></section><section id="t140-v2lab" class="t140-view v2-view"></section><section id="t140-v2guide" class="t140-view v2-view"></section>');
+    const b1=document.createElement('button');b1.className='v2-nav-btn';b1.dataset.v2='dashboard';b1.textContent='Thị trường';const b2=document.createElement('button');b2.className='v2-nav-btn';b2.dataset.v2='lab';b2.textContent='Chi tiết mã';b2.hidden=true;const b3=document.createElement('button');b3.className='v2-nav-btn';b3.dataset.v2='guide';b3.textContent='HDSD';nav.insertBefore(b1,nav.querySelector('#settingsToggle'));nav.insertBefore(b2,nav.children[2]||null);document.getElementById('settingsChildren').prepend(b3);const ver=nav.querySelector('.t140-version');if(ver)ver.textContent=window.TRACKER_UI_PREVIEW_LABEL||`Tracker ${VERSION}`;
+    ws.insertAdjacentHTML('beforeend','<section id="t140-v2dashboard" class="t140-view v2-view" data-compact-native></section><section id="t140-v2lab" class="t140-view v2-view" data-compact-native></section><section id="t140-v2guide" class="t140-view v2-view"></section>');
     nav.querySelectorAll('[data-v2]').forEach(x=>x.addEventListener('click',()=>showV2(x.dataset.v2)));
     const actions=document.querySelector('.topbar .actions');
     if(actions&&!document.getElementById('v2NotifyBtn')){
@@ -9037,9 +9117,10 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
   }
   let advancedRevision=0;const v2ViewKeys=new Map();
   function v2Key(v){return v==='guide'?'guide':TrackerViewRuntime.version()+'|'+advancedRevision+'|'+(v==='lab'?meta.selected:meta.status)}
-  function renderV2(v){const el=document.getElementById('t140-v2'+v);if(!el)return;if(v!=='guide'&&!state.metrics?.length){el.textContent='Chưa có dữ liệu thật đủ điều kiện. Kiểm tra trạng thái dữ liệu trước khi đọc điểm và nhận định.';return;}const key=v2Key(v);if(v2ViewKeys.get(v)===key&&el.firstElementChild){return}if(v==='dashboard')renderDashboard();else if(v==='lab')renderLab();else renderGuide();v2ViewKeys.set(v,v2Key(v))}
+  function renderV2(v){const el=document.getElementById('t140-v2'+v);if(!el)return;if(v==='lab'&&!state.metrics?.length&&!(meta.selected&&referenceMetric(meta.selected))){el.textContent='Chưa có dữ liệu thật đủ điều kiện. Kiểm tra trạng thái dữ liệu trước khi đọc điểm và nhận định.';return;}const key=v2Key(v);if(v2ViewKeys.get(v)===key&&el.firstElementChild){return}if(v==='dashboard')renderDashboard();else if(v==='lab')renderLab();else renderGuide();v2ViewKeys.set(v,v2Key(v))}
   function showV2(v){
     document.body.classList.remove('ui-preview-csv-open');document.getElementById('trackerPreviewCsv')?.setAttribute('aria-expanded','false');
+    if($('compactSettingsTools'))$('compactSettingsTools').hidden=true;
     Tracker140.setSettingsExpanded(v==='guide');
     const grid=document.querySelector('.app>.grid'),ws=document.getElementById('tracker140Workspace');if(grid)grid.style.display='none';if(ws){ws.style.display='block';ws.setAttribute('role','main');}document.querySelectorAll('.t140-view').forEach(x=>x.classList.remove('active'));document.getElementById(`t140-v2${v}`)?.classList.add('active');document.querySelectorAll('#tracker140Nav button').forEach(x=>x.classList.remove('active'));document.querySelector(`#tracker140Nav [data-v2="${v}"]`)?.classList.add('active');document.querySelectorAll('#t140BottomNav button').forEach(x=>x.classList.remove('active'));TrackerViewRuntime.cancel('v2-view');const target=document.getElementById('t140-v2'+v);if(v2ViewKeys.get(v)===v2Key(v)&&target?.firstElementChild){}else TrackerViewRuntime.enqueue('v2-view',()=>{if(target?.classList.contains('active'))renderV2(v)});if(meta.status==='idle')computeAdvanced();
   }
@@ -9069,44 +9150,215 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
     const details=[Number.isFinite(ftd?.day)?`Phiên thứ ${ftd.day} của nhịp hồi`:'',Number.isFinite(ftd?.changePct)?`${ftd.changePct>=0?'+':''}${num(ftd.changePct,2)}%`:''].filter(Boolean).join(' · ');
     return `<div class="v2-card v2-c12"><h2>Market Timing</h2><div class="v2-sub">Tín hiệu O’Neil trên ${esc(settings().benchmarkTicker||'VNINDEX')}</div><dl class="tracker-readout"><dt>Điểm O’Neil</dt><dd data-oneil-score>${ready?`${num(on.score,0)}/100`:'—'}</dd><dt>Bắt đầu nhịp hồi</dt><dd>${signal(on.rallyAttempt)}</dd><dt>Xác nhận đà tăng</dt><dd>${signal(ftd?.date)}${details?`<small>${details}</small>`:''}</dd></dl></div>`;
   }
+  function compactIndexPanel(rows,demo){
+    const eligible=rows.filter(r=>r&&typeof r.date==='string'&&Number.isFinite(r.close)&&r.close>0);
+    const last=eligible.at(-1),prior=eligible.at(-2);
+    const change=prior?(last.close/prior.close-1)*100:null,line=eligible.slice(-60);
+    let chart='<p>Chưa đủ hai phiên VN-Index để vẽ biểu đồ.</p>';
+    if(line.length>1){
+      const values=line.map(r=>r.close),low=Math.min(...values),high=Math.max(...values),spread=high-low;
+      const points=values.map((v,i)=>`${(8+i*584/(values.length-1)).toFixed(2)},${(spread?145-(v-low)*133/spread:78).toFixed(2)}`).join(' ');
+      chart=`<figure class="compact-market-chart"><svg viewBox="0 0 600 156" role="img" aria-label="${demo?'Dữ liệu giả lập. ':''}Đường giá đóng cửa VN-Index trong ${line.length} phiên gần nhất" focusable="false"><polyline fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" points="${points}"/></svg><figcaption>${demo?'Demo (giả lập) · ':''}${esc(line[0].date)} → ${esc(last.date)} · ${line.length} phiên · ${num(low,2)}–${num(high,2)} điểm</figcaption></figure>`;
+    }
+    return {last,change,chart};
+  }
+  function compactMarketDetails(id,label,content,open){
+    return `<details id="${id}" class="v2-card compact-market-details" ${open?'open':''}><summary>${label}</summary><div class="compact-market-detail-body">${content}</div></details>`;
+  }
   function renderDashboard(){
-    const el=document.getElementById('t140-v2dashboard');if(!el)return;const m=currentMetrics();if(!m.length){el.textContent='Chưa đủ dữ liệu cùng kỳ để tính Market Health/độ rộng và xếp hạng; có thể tra cứu mã bằng Global Search.';return}meta.market=cachedMarketHealth();const h=meta.market;const {rows,sectors}=dashboardSummary(m);
-    const on=h.oneil||{};el.innerHTML=`<p class="v2-sub">${esc(state.analysisContext?.marketLimitation||'Chưa xác minh phạm vi dữ liệu.')} Phiên ${esc(state.analysisContext?.asOf||'—')}.</p><div class="v2-grid"><div class="v2-card v2-c3"><div class="v2-sub">MARKET HEALTH · TẬP ĐỦ DỮ LIỆU</div><div class="v2-kpi v2-${tone(h.score)}">${Math.round(h.score)}</div><div class="v2-sub">Tập đủ dữ liệu · Regime: ${esc(h.regime?.label||'—')}</div></div><div class="v2-card v2-c3"><div class="v2-sub">O’NEIL MARKET</div><div class="v2-kpi v2-info" style="font-size:19px">${esc(on.status||'—')}</div><div class="v2-sub">Distribution Days: <b>${on.distributionDays??'—'}</b></div></div><div class="v2-card v2-c3"><div class="v2-sub">BREADTH &gt; MA50</div><div class="v2-kpi v2-info">${pct(h.above50,0)}</div><div class="v2-sub">&gt; MA200: ${pct(h.above200,0)}</div></div><div class="v2-card v2-c3"><div class="v2-sub">LEADERSHIP</div><div class="v2-kpi v2-purple">${pct(h.leaders,0)}</div><div class="v2-sub">Tỷ lệ mã RS Rating ≥ 80</div></div>
-    <div class="v2-card v2-c12"><div class="v2-between"><div><h2>Top Setups — Evidence Ranking</h2><div class="v2-sub">Xếp theo Confluence + Base Quality. Click mã để mở Research Lab.</div></div><div id="v2EngineStatus" class="v2-sub"></div></div><div class="v2-tablewrap"><table class="v2-table"><thead><tr><th>Mã</th><th>Ngành</th><th>Confluence</th><th>Base</th><th>MTF</th><th>Stage</th><th>RS</th><th>VCP</th><th>O’Neil</th><th>Volume</th></tr></thead><tbody>${rows.slice(0,15).map(({x,a})=>`<tr data-v2ticker="${x.ticker}"><td><b>${x.ticker}</b></td><td>${esc(x.sector)}</td><td>${chip(a.confluence+'/100',tone(a.confluence))}</td><td>${Math.round(a.baseQuality.score)}</td><td>${esc(a.mtf.label)}</td><td>${esc(a.weinstein.stage)}</td><td>${x.rsPercentile??'—'}</td><td>${Math.round(a.vcp.confidence)}</td><td>${esc(a.oneil.best?.[0]||'—')} ${Math.round(a.oneil.best?.[1]||0)}</td><td>${Math.round(a.volume.score||0)}</td></tr>`).join('')||'<tr><td colspan="10">Đang tính Advanced Engine...</td></tr>'}</tbody></table></div></div>
-    ${marketTiming(on)}
-    <div class="v2-card v2-c8"><h2>Sector Rotation</h2><div class="v2-sub">RS + Confluence của tập đủ dữ liệu cùng kỳ; chưa kết luận toàn thị trường.</div><div class="v2-heat">${sectors.slice(0,10).map(s=>`<div class="cell"><b>${esc(s.name)}</b><span>RS ${Math.round(s.rs)} • Conf ${Math.round(s.conf)}</span><span class="${s.ret>=0?'v2-good':'v2-bad'}">RS3M ${pct(s.ret)}</span></div>`).join('')||'<div class="v2-sub">Chưa có sector data.</div>'}</div></div>
-    <div class="v2-card v2-c4"><h2>Data Engine V2</h2><div class="v2-sub">IndexedDB giữ dataset offline; analytics cache riêng. Schema validator và point-in-time module được đóng gói trong Quant Suite.</div><div class="v2-toolbar"><button id="v2SaveDataset" class="v2-btn primary">Save Dataset Offline</button><button id="v2LoadDataset" class="v2-btn">Load</button><button id="v2ClearDataset" class="v2-btn">Clear</button></div><div class="v2-sub">Nguồn: <b>${esc(state.lastDataSource||'—')}</b><br>${(state.rawRows?.length||0).toLocaleString('vi-VN')} dòng • ngày chuẩn ${esc(state.quality?.standardDate||'—')}<br>Schema issues: <b><span data-schema-count>${schemaIssueCount()}</span></b></div></div></div>`;
-    renderStatus();el.onclick=e=>{const r=e.target.closest('[data-v2ticker]');if(r&&el.contains(r)){meta.selected=r.dataset.v2ticker;showV2('lab')}};document.getElementById('v2SaveDataset').onclick=saveDataset;document.getElementById('v2LoadDataset').onclick=loadDataset;document.getElementById('v2ClearDataset').onclick=clearDataset;
+    const el=document.getElementById('t140-v2dashboard');if(!el)return;
+    const m=currentMetrics(),enough=m.some(x=>x.historyTier!=="short"&&!x.quantSignalBlocked);
+    meta.market=enough?cachedMarketHealth():null;
+    const h=meta.market||{},on=enough?h.oneil||{}:Q.oneilMarket(benchmarkRows());
+    const {sectors}=dashboardSummary(m);
+    const demo=state.dataMeta?.isDemo===true;
+    const idx=compactIndexPanel(state.series?.get('VNINDEX')||state.fullSeries?.get('VNINDEX')||[],demo);
+    const reg=state.marketRegime||{};
+    const expand=id=>!!el.querySelector('#'+id)?.open;
+    const head='<header class="compact-market-head"><h1>Thị trường</h1><button type="button" class="btn small" data-preview-playbook-open aria-haspopup="dialog" aria-controls="playbookBackdrop">Cách đọc thị trường</button></header>';
+    if(!idx.last&&!enough){
+      el.innerHTML=head+'<p class="compact-market-unavailable">Chưa đủ dữ liệu để tính chỉ số hoặc độ rộng thị trường.</p>';
+      return;
+    }
+    const regimeLabels={UPTREND:'Tăng',EARLY_RECOVERY:'Hồi phục sớm',SIDEWAY:'Đi ngang',DISTRIBUTION:'Phân phối',DOWNTREND:'Giảm',CAPITULATION:'Bán tháo'};
+    const regime=regimeLabels[reg.key]||reg.label||'Chưa xác định';
+    const insights=`<div class="compact-market-signals"><section class="v2-card"><h2>Sức khỏe thị trường</h2><p class="compact-market-value">${enough?Math.round(h.score)+'/100':'Chưa đủ dữ liệu'}</p>${enough?`<p class="v2-sub">${pct(h.leaders,0)} số mã có hạng RS ≥ 80.</p>`:''}</section>
+      <section class="v2-card"><h2>Tín hiệu O’Neil</h2><p class="v2-sub">${esc(on.status||'Chưa có tín hiệu')} · Phiên phân phối: <b>${on.distributionDays??'—'}</b></p>${marketTiming(on)}</section></div>
+      <section class="v2-card compact-market-sector"><h2>Sector Rotation</h2><p class="v2-sub">So sánh sức mạnh và độ đồng thuận trong tập mã đủ dữ liệu.</p><div class="v2-heat">${sectors.slice(0,10).map(s=>`<div class="cell"><b>${esc(s.name)}</b><span>RS ${Math.round(s.rs)} · Đồng thuận ${Math.round(s.conf)}</span><span class="${s.ret>=0?'v2-good':'v2-bad'}">RS 3 tháng ${pct(s.ret)}</span></div>`).join('')||'<p class="v2-sub">Chưa có dữ liệu ngành.</p>'}</div></section>`;
+    el.innerHTML=head+`<section class="compact-market-summary">
+      <dl class="compact-market-metrics"><div><dt>VN-Index</dt><dd>${idx.last?num(idx.last.close,2)+' điểm':'Chưa có dữ liệu'}</dd>${idx.last?`<dd class="v2-sub">${esc(idx.last.date)}${idx.change===null?'':' · '+(idx.change>=0?'+':'')+pct(idx.change,2)}</dd>`:''}</div>
+      <div><dt>Xu hướng thị trường</dt><dd>${esc(regime)}</dd></div>
+      <div><dt>Mã trên MA50</dt><dd>${enough?pct(h.above50,0):'Chưa đủ dữ liệu'}</dd>${enough?`<dd class="v2-sub">Trên MA200: ${pct(h.above200,0)}</dd>`:''}</div></dl>
+      <p class="compact-market-context v2-sub">${demo?'Demo (giả lập) · ':''}${esc(state.analysisContext?.marketLimitation||'Chưa xác minh phạm vi dữ liệu.')}</p></section>
+      ${idx.last?compactMarketDetails('compactMarketChart','Biểu đồ VN-Index',idx.chart,expand('compactMarketChart')):''}
+      ${compactMarketDetails('compactMarketInsights','Sức khỏe thị trường và nhóm ngành',insights,expand('compactMarketInsights'))}
+      ${compactMarketDetails('compactMarketRankings','Tăng · Giảm · Thanh khoản',Tracker140.renderPeriodRankings(),expand('compactMarketRankings'))}
+      ${enough?compactMarketDetails('compactMarketClassic','Chu kỳ và xếp hạng Tracker',Tracker140.renderCompactClassicInsights(),expand('compactMarketClassic')):''}`;
   }
 
-  function renderLab(){
-    const el=document.getElementById('t140-v2lab');if(!el)return;const m=currentMetrics();if(!meta.selected||!m.some(x=>x.ticker===meta.selected))meta.selected=m[0]?.ticker;const x=m.find(z=>z.ticker===meta.selected),a=advMap.get(meta.selected);const opts=m.slice().sort((a,b)=>a.ticker.localeCompare(b.ticker)).map(z=>`<option ${z.ticker===meta.selected?'selected':''}>${z.ticker}</option>`).join('');
-    el.innerHTML=`<div class="v2-grid"><div class="v2-card v2-c12"><div class="v2-between"><div><h2>Research Lab v2</h2><div class="v2-sub">Multi-Timeframe • RS V2 • Volume • Bollinger • AVWAP • O’Neil • VCP • Wyckoff • Weinstein • Elder • Confluence</div></div><div class="v2-toolbar"><details class="lab-picker"><summary aria-label="Chọn mã cổ phiếu">${esc(meta.selected||'Chọn mã')} ▾</summary><div class="lab-picker-panel"><input id="v2TickerSearch" class="v2-input" type="search" placeholder="Tìm mã cổ phiếu…" aria-label="Tìm mã trong Research Lab" autocomplete="off"><select id="v2TickerSelect" class="v2-select" size="8" aria-label="Danh sách mã cổ phiếu">${opts}</select><div id="v2TickerCount" class="v2-sub" aria-live="polite">${m.length} mã</div></div></details><button id="v2Recalc" class="v2-btn primary">Tính lại bằng Worker</button><button id="v2OpenClassic" class="v2-btn">Mở Stock Detail</button></div></div></div>${a&&x?labBody(x,a):'<div class="v2-card v2-c12"><div class="v2-sub">Advanced Engine đang tính. Nếu chưa chạy, nhấn “Tính lại bằng Worker”.</div></div>'}</div>`;
-    const picker=el.querySelector('.lab-picker'),search=document.getElementById('v2TickerSearch'),select=document.getElementById('v2TickerSelect');
-    picker.addEventListener('toggle',()=>{if(picker.open)search.focus()});
-    picker.addEventListener('focusout',()=>setTimeout(()=>{if(!picker.contains(document.activeElement))picker.open=false},0));
-    picker.addEventListener('keydown',e=>{if(e.key==='Escape'){picker.open=false;picker.querySelector('summary').focus()}});
-    search.addEventListener('input',()=>{
-      const q=search.value.trim().toUpperCase(),hits=m.filter(z=>z.ticker.toUpperCase().includes(q)).sort((a,b)=>a.ticker.localeCompare(b.ticker));
-      select.innerHTML=hits.map(z=>`<option value="${esc(z.ticker)}">${esc(z.ticker)}</option>`).join('');
-      select.value=meta.selected;
-      document.getElementById('v2TickerCount').textContent=hits.length?`${hits.length} / ${m.length} mã`:'Không tìm thấy mã phù hợp';
-    });
-    search.addEventListener('keydown',e=>{if((e.key==='ArrowDown'||e.key==='Enter')&&select.options.length){e.preventDefault();select.focus();if(e.key==='Enter'){meta.selected=select.options[0].value;renderLab()}}});
-    document.getElementById('v2TickerSelect')?.addEventListener('change',e=>{meta.selected=e.target.value;renderLab()});document.getElementById('v2Recalc')?.addEventListener('click',()=>computeAdvanced(true));document.getElementById('v2OpenClassic')?.addEventListener('click',()=>{if(meta.selected)openDetail(meta.selected)});if(a&&x)TrackerViewRuntime.enqueue('lab-chart',()=>{if(el.classList.contains('active')&&meta.selected===x.ticker){const canvas=el.querySelector('#v2AdvCanvas');if(!window.TrackerPreviewLabChart?.mount(canvas,x,{nearPivotPct:Number(document.getElementById('nearPivotPct')?.value),demo:state.dataMeta?.isDemo===true}))drawAdvChart(x,a)}});
+  let compactPanelVersion='';
+  function renderCompactPanels(){
+    const evidence=document.getElementById('compactEvidenceHost'),offline=document.getElementById('compactOfflineHost');
+    const key=TrackerViewRuntime.version()+'|'+advancedRevision+'|'+String(!!window.TRACKER_PRIVATE_MARKET_WEB);
+    if(key===compactPanelVersion&&(!evidence||evidence.childElementCount)&&(!offline||offline.childElementCount))return;
+    compactPanelVersion=key;
+    const m=currentMetrics(),{rows}=dashboardSummary(m);
+    if(evidence){
+      evidence.innerHTML=`<div class="v2-card v2-c12"><div class="v2-between"><div><h2>Xếp hạng mẫu hình</h2><div class="v2-sub">Theo điểm đồng thuận và chất lượng nền, không phải hạng A/A+.</div></div><div id="v2EngineStatus" class="v2-sub"></div></div><div class="v2-tablewrap"><table class="v2-table"><thead><tr><th>Mã</th><th>Ngành</th><th>Confluence</th><th>Base</th><th>MTF</th><th>Stage</th><th>RS</th><th>VCP</th><th>O’Neil</th><th>Volume</th></tr></thead><tbody>${rows.slice(0,15).map(({x,a})=>`<tr data-v2ticker="${esc(x.ticker)}"><td><button type="button" class="btn small compact-evidence-ticker">${esc(x.ticker)}</button></td><td>${esc(x.sector)}</td><td>${chip(a.confluence+'/100',tone(a.confluence))}</td><td>${Math.round(a.baseQuality.score)}</td><td>${esc(a.mtf.label)}</td><td>${esc(a.weinstein.stage)}</td><td>${x.rsPercentile??'—'}</td><td>${Math.round(a.vcp.confidence)}</td><td>${esc(a.oneil.best?.[0]||'—')} ${Math.round(a.oneil.best?.[1]||0)}</td><td>${Math.round(a.volume.score||0)}</td></tr>`).join('')||'<tr><td colspan="10">Đang tính Advanced Engine...</td></tr>'}</tbody></table></div></div>`;
+      if(!m.length)evidence.querySelector('tbody td').textContent='Chưa có dữ liệu để xếp hạng.';
+      else if(!rows.length&&meta.status==='ready')evidence.querySelector('tbody td').textContent='Không có mã đủ dữ liệu để xếp hạng.';
+      evidence.onclick=e=>{const row=e.target.closest('[data-v2ticker]');if(row&&evidence.contains(row)){meta.selected=row.dataset.v2ticker;showV2('lab')}};
+    }
+    if(offline){
+      if(window.TRACKER_PRIVATE_MARKET_WEB){offline.innerHTML='<p class="v2-sub">Kho offline không khả dụng trong chế độ dữ liệu DNSE riêng. Tracker không lưu bản dữ liệu riêng vào IndexedDB.</p>'}
+      else {
+        offline.innerHTML=`<div class="v2-card v2-c4"><h3>Kho dữ liệu offline</h3><div class="v2-sub">IndexedDB giữ dataset offline; analytics cache riêng. Schema validator và point-in-time module được đóng gói trong Quant Suite.</div><div class="v2-toolbar"><button id="v2SaveDataset" class="v2-btn primary">Lưu offline</button><button id="v2LoadDataset" class="v2-btn">Tải dữ liệu</button><button id="v2ClearDataset" class="v2-btn">Xóa bản offline</button></div><div class="v2-sub">Nguồn: <b>${esc(state.lastDataSource||'—')}</b><br>${(state.rawRows?.length||0).toLocaleString('vi-VN')} dòng • ngày chuẩn ${esc(state.quality?.standardDate||'—')}<br>Lỗi cấu trúc: <b><span data-schema-count>${schemaIssueCount()}</span></b></div></div>`;
+        offline.querySelector('#v2SaveDataset').disabled=Boolean(state.dataMeta?.personalUseOnly||state.dataMeta?.isDemo||!state.rawRows?.length);
+        offline.querySelector('#v2SaveDataset').onclick=saveDataset;
+        offline.querySelector('#v2LoadDataset').onclick=loadDataset;
+        offline.querySelector('#v2ClearDataset').onclick=clearDataset;
+      }
+    }
+    renderStatus();
   }
-  function labBody(x,a){const av=a.avwap,op=a.oneil,wy=a.wyckoff;return `<div class="v2-card v2-c3"><div class="v2-sub">CONFLUENCE</div><div class="v2-kpi v2-${tone(a.confluence)}">${a.confluence}</div><div class="v2-sub">${a.evidence.length}/9 nhóm bằng chứng</div></div><div class="v2-card v2-c3"><div class="v2-sub">BASE QUALITY</div><div class="v2-kpi v2-${tone(a.baseQuality.score)}">${Math.round(a.baseQuality.score)}</div><div class="v2-sub">${esc(a.baseQuality.label)}</div></div><div class="v2-card v2-c3"><div class="v2-sub">MTF</div><div class="v2-kpi v2-info" style="font-size:18px">${esc(a.mtf.label)}</div><div class="v2-sub">M ${a.mtf.monthly} • W ${a.mtf.weekly} • D ${a.mtf.daily}</div></div><div class="v2-card v2-c3"><div class="v2-sub">WEINSTEIN</div><div class="v2-kpi v2-purple" style="font-size:19px">${esc(a.weinstein.stage)}</div><div class="v2-sub">30W slope ${pct(a.weinstein.slopePct)}</div></div>
-    <div class="v2-card v2-c8"><h2>${x.ticker} — Advanced Chart</h2><div class="v2-sub">Biểu đồ nến theo phiên, đường trung bình và khối lượng. Dùng nút hoặc phím mũi tên để xem từng phiên.</div><canvas id="v2AdvCanvas" class="v2-canvas" width="1100" height="340"></canvas></div><div class="v2-card v2-c4 lab-quote"><h2>Giá phiên</h2><dl class="tracker-readout" id="labQuoteFields"><dt>Ngày</dt><dd data-price-field="date">—</dd><dt>Mở cửa</dt><dd data-price-field="open">—</dd><dt>Cao nhất</dt><dd data-price-field="high">—</dd><dt>Thấp nhất</dt><dd data-price-field="low">—</dd><dt>Đóng cửa</dt><dd data-price-field="close">—</dd><dt>Khối lượng (CP)</dt><dd data-price-field="volume">—</dd><dt>Thay đổi</dt><dd data-price-field="change">—</dd></dl></div>
-    <div class="v2-card v2-c6"><h2>RS V2</h2><div class="v2-sub">So với ${esc(settings().benchmarkTicker||'VNINDEX')}</div><div style="margin-top:10px">${scorebar('RS Rating',x.rsPercentile||0)}<div class="v2-between"><span>1M</span><b>${a.periodAvailability?.[21]?.available?pct(a.rs.rs1m):'Chưa đủ dữ liệu cùng kỳ'}</b></div><div class="v2-between"><span>3M</span><b>${a.periodAvailability?.[63]?.available?pct(a.rs.rs3m):'Chưa đủ dữ liệu cùng kỳ'}</b></div><div class="v2-between"><span>6M</span><b>${a.periodAvailability?.[126]?.available?pct(a.rs.rs6m):'Chưa đủ dữ liệu cùng kỳ'}</b></div><div class="v2-between"><span>12M</span><b>${a.periodAvailability?.[252]?.available?pct(a.rs.rs12m):'Chưa đủ dữ liệu cùng kỳ'}</b></div></div></div>
-    <div class="v2-card v2-c6"><h2>Multi Score</h2>${Object.entries(a.scores).map(([k,v])=>scorebar(({trend:'Trend',momentum:'Momentum',volume:'Volume',rs:'RS',pattern:'Pattern',quality:'Quality',risk:'Risk'})[k]||k,v)).join('')}</div>
-    <div class="v2-card v2-c4"><h2>Volume Intelligence</h2><div class="v2-kpi v2-${tone(a.volume.score||0)}">${Math.round(a.volume.score||0)}</div><div class="v2-sub">${esc(a.volume.label||'—')}</div><div style="margin-top:9px">${chip('RelVol '+num(a.volume.relVol,2),a.volume.relVol>=1.5?'good':'')}${chip('Z '+num(a.volume.zScore,2))}${chip(a.volume.dryUp?'Dry-up':'No dry-up',a.volume.dryUp?'good':'')}${chip(a.volume.climax?'Climax':'No climax',a.volume.climax?'warn':'')}</div></div>
-    <div class="v2-card v2-c4"><h2>Bollinger</h2><div class="v2-kpi v2-info" style="font-size:19px">${esc(a.bollinger.squeeze||'—')}</div><div class="v2-sub">BandWidth ${pct(a.bollinger.bandwidth,2)} • percentile ${num(a.bollinger.bandwidthPercentile,0)}<br>%B ${pct(a.bollinger.percentB,1)}. Squeeze chỉ đo co volatility, không dự đoán hướng.</div></div>
-    <div class="v2-card v2-c4"><h2>VCP V2</h2><div class="v2-kpi v2-${tone(a.vcp.confidence)}">${Math.round(a.vcp.confidence)}</div><div class="v2-sub">${esc(a.vcp.label)} • Pivot ${num(a.vcp.pivot,0)} • cách pivot ${pct(a.vcp.distanceToPivotPct)}</div><div style="margin-top:8px">${(a.vcp.contractions||[]).map((v,i)=>chip(['60D','30D','15D','7D'][i]+' '+pct(v,1),i>0&&v<a.vcp.contractions[i-1]?'good':'')).join('')}</div></div>
+
+  function openLabTicker(ticker){
+    const code=String(ticker||'').trim().toUpperCase();
+    if(!code||!currentMetrics().some(x=>x.ticker===code)&&!referenceMetric(code))return false;
+    meta.selected=code;
+    showV2('lab');
+    return true;
+  }
+  function renderLab(){
+    const el=document.getElementById('t140-v2lab');
+    if(!el)return;
+    const metrics=currentMetrics();
+    const previous=el.querySelector('[data-lab-plan]');
+    const opened=new Set([...el.querySelectorAll('details[data-lab-group][open]')].map(group=>group.dataset.labGroup));
+    const previousPlanKey=previous?.dataset.labTicker;
+    let x=metrics.find(z=>z.ticker===meta.selected)||referenceMetric(meta.selected);
+    if(!x)x=metrics[0];
+    meta.selected=x?.ticker;
+    const available=metrics.slice();
+    if(x?.referenceOnly)available.push(x);
+    available.sort((a,b)=>a.ticker.localeCompare(b.ticker));
+    const options=list=>list.map(z=>`<option value="${esc(z.ticker)}" ${z.ticker===meta.selected?'selected':''}>${esc(z.ticker)}</option>`).join('');
+    const a=x&&!x.referenceOnly?advMap.get(x.ticker):null;
+    el.innerHTML=`<div class="compact-lab">
+      <header class="v2-card compact-lab-header">
+        <div><h2>Research Lab</h2>${x?`<p class="v2-sub">${esc(x.exchange||'')} · ${esc(x.sector||'—')} · Phiên ${esc(x.date||'—')}</p>`:''}</div>
+        <div class="v2-toolbar"><details class="lab-picker">
+          <summary aria-label="Chọn mã cổ phiếu">${esc(meta.selected||'Chọn mã')} ▾</summary>
+          <div class="lab-picker-panel"><input id="v2TickerSearch" class="v2-input" type="search" placeholder="Tìm mã cổ phiếu…" aria-label="Tìm mã trong Research Lab" autocomplete="off">
+          <select id="v2TickerSelect" class="v2-select" size="8" aria-label="Danh sách mã cổ phiếu">${options(available)}</select><div id="v2TickerCount" class="v2-sub" aria-live="polite">${available.length} mã</div></div>
+        </details>${x?`<button id="v2OpenClassic" class="v2-btn" type="button">Chi tiết mã</button>`:''}</div>
+      </header>
+      ${x?labBody(x,a,opened):'<p class="v2-card">Chưa có dữ liệu giá để nghiên cứu.</p>'}
+    </div>`;
+    const picker=el.querySelector('.lab-picker'),search=el.querySelector('#v2TickerSearch'),select=el.querySelector('#v2TickerSelect');
+    picker.addEventListener('toggle',()=>{if(picker.open)search.focus();});
+    picker.addEventListener('focusout',()=>setTimeout(()=>{if(!picker.contains(document.activeElement))picker.open=false;},0));
+    picker.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();picker.open=false;picker.querySelector('summary').focus();}});
+    const choose=code=>{
+      if(!code)return;
+      meta.selected=code;
+      renderLab();
+      el.querySelector('.lab-picker summary')?.focus();
+    };
+    search.addEventListener('input',()=>{
+      const q=search.value.trim().toUpperCase(),hits=available.filter(z=>z.ticker.includes(q));
+      select.innerHTML=options(hits);
+      if(hits.some(z=>z.ticker===meta.selected))select.value=meta.selected;
+      el.querySelector('#v2TickerCount').textContent=hits.length?`${hits.length} / ${available.length} mã`:'Không tìm thấy mã phù hợp';
+    });
+    search.addEventListener('keydown',e=>{
+      if((e.key==='ArrowDown'||e.key==='Enter')&&select.options.length){
+        e.preventDefault();
+        if(e.key==='Enter')choose(select.options[0].value);else select.focus();
+      }
+    });
+    select.addEventListener('change',e=>choose(e.target.value));
+    select.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();choose(select.value);}});
+    el.querySelector('#v2Recalc')?.addEventListener('click',()=>computeAdvanced(true));
+    el.querySelector('#v2OpenClassic')?.addEventListener('click',()=>{if(x)openDetail(x.ticker);});
+    if(!x)return;
+
+    const planBox=el.querySelector('[data-lab-plan]');
+    planBox.dataset.labTicker=x.ticker;
+    // Reuse the same guarded renderer as Stock Detail. Keep in-tab input values across background rerenders
+    // only when the mounted plan identifies the same ticker and session.
+    const plan=mountTradingPlan(planBox,x.ticker);
+    if(plan){
+      el.querySelector('[data-lab-plan-summary]').textContent=plan.scenarios.map(s=>s.id+': '+s.status).join(' · ');
+      if(previousPlanKey===x.ticker&&previous.dataset.planKey===planBox.dataset.planKey){
+        for(const input of previous.querySelectorAll('[data-plan-target]')){
+          const next=planBox.querySelector(`[data-plan-target="${input.dataset.planTarget}"]`);
+          if(next&&input.value){next.value=input.value;next.dispatchEvent(new Event('input'));}
+        }
+      }
+      // The original renderer uses fixed IDs. Namespace this copy without modifying Stock Detail.
+      for(const input of planBox.querySelectorAll('[data-plan-target]')){
+        const label=planBox.querySelector(`label[for="${input.id}"]`);
+        input.id='lab-'+input.id;
+        if(label)label.htmlFor=input.id;
+      }
+    }else el.querySelector('[data-lab-plan-summary]').textContent=planBox.textContent;
+    if(!x.rows?.length)return;
+    TrackerViewRuntime.enqueue('lab-chart',()=>{
+      if(!el.classList.contains('active')||meta.selected!==x.ticker)return;
+      const canvas=el.querySelector('#v2AdvCanvas');
+      const chart=window.TrackerPreviewLabChart?.mount(canvas,x,{
+        nearPivotPct:Number(document.getElementById('nearPivotPct')?.value),
+        demo:state.dataMeta?.isDemo===true||x.referenceOnly===true,
+      });
+      if(chart)return;
+      if(a){drawAdvChart(x,a);return;}
+      if(window.TrackerDesign&&canvas)window.TrackerDesign.chart(canvas,x,{count:180,marks:[]},()=>{
+        canvas.replaceWith(Object.assign(document.createElement('p'),{textContent:'Không tải được biểu đồ. Vẫn có thể xem giá phiên.'}));
+      });
+    });
+  }
+  function labBody(x,a,opened){
+    const row=x.rows?.at(-1),prev=x.rows?.at(-2);
+    const change=Number.isFinite(row?.close)&&Number.isFinite(prev?.close)&&prev.close>0?(row.close/prev.close-1)*100:null;
+    const summary=`<div class="compact-lab-main">
+      <section class="v2-card compact-lab-price">
+        <h2>${esc(x.ticker)} — Biểu đồ giá</h2>
+        <canvas id="v2AdvCanvas" class="v2-canvas" width="1100" height="340" aria-label="Biểu đồ phiên của ${esc(x.ticker)}"></canvas>
+      </section>
+      <aside class="compact-lab-aside">
+        <section class="v2-card lab-quote"><h2>Giá và khối lượng</h2>
+          <dl class="tracker-readout" id="labQuoteFields">
+            <dt>Ngày</dt><dd data-price-field="date">${esc(row?.date||x.date||'—')}</dd>
+            <dt>Đóng cửa (đ)</dt><dd data-price-field="close">${Number.isFinite(row?.close)?num(row.close,0):'—'}</dd>
+            <dt>Khối lượng (CP)</dt><dd data-price-field="volume">${Number.isFinite(row?.volume)?num(row.volume,0):'—'}</dd>
+            <dt>Thay đổi</dt><dd data-price-field="change" class="${change>0?'t140-good':change<0?'t140-bad':''}">${change===null?'—':(change>=0?'+':'')+pct(change,2)}</dd>
+          </dl>
+          ${x.referenceOnly?`<p class="v2-sub">Chỉ tra cứu dữ liệu: ${esc(x.setupSummary)}</p>`:''}
+        </section>
+        <details data-lab-group="plan" class="v2-card compact-lab-plan" ${opened.has('plan')?'open':''}>
+          <summary>Kế hoạch giao dịch <small data-lab-plan-summary></small></summary>
+          <div data-lab-plan></div>
+        </details>
+      </aside>
+    </div>`;
+    if(x.referenceOnly)return summary;
+    if(!a)return summary+`<section class="v2-card compact-lab-wait"><p class="v2-sub">Đang chờ kết quả nghiên cứu nâng cao.</p><button id="v2Recalc" class="v2-btn" type="button">Tính lại</button></section>`;
+    const av=a.avwap,op=a.oneil,wy=a.wyckoff;
+    const group=(id,label,body)=>`<details class="v2-card compact-lab-evidence" data-lab-group="${id}" ${opened.has(id)?'open':''}><summary>${label}</summary><div class="v2-grid">${body}</div></details>`;
+    return summary+`<section class="compact-lab-advanced" aria-label="Nghiên cứu nâng cao">
+      <h2>Nghiên cứu nâng cao</h2>
+      ${group('evidence','Bằng chứng và điểm cần lưu ý',`<div class="v2-card v2-c8"><h2>Explainable Evidence</h2><div class="v2-evidence"><div><b class="v2-good">Evidence (${a.evidence.length})</b><div style="margin-top:7px">${a.evidence.map(x=>chip('✓ '+x,'good')).join('')}</div></div><div><b class="v2-bad">Violations (${a.violations.length})</b><div style="margin-top:7px">${a.violations.map(x=>chip('• '+x,'bad')).join('')}</div></div></div><div class="v2-ai" style="margin-top:10px"><b>Tóm tắt:</b> ${esc(Q.narrative(x.ticker,a))}</div></div>`)}
+      ${group('trend','Xu hướng và chất lượng nền',`<div class="v2-card v2-c3"><div class="v2-sub">CONFLUENCE</div><div class="v2-kpi v2-${tone(a.confluence)}">${a.confluence}</div><div class="v2-sub">${a.evidence.length}/9 nhóm bằng chứng</div></div><div class="v2-card v2-c3"><div class="v2-sub">BASE QUALITY</div><div class="v2-kpi v2-${tone(a.baseQuality.score)}">${Math.round(a.baseQuality.score)}</div><div class="v2-sub">${esc(a.baseQuality.label)}</div></div><div class="v2-card v2-c3"><div class="v2-sub">MTF</div><div class="v2-kpi v2-info" style="font-size:18px">${esc(a.mtf.label)}</div><div class="v2-sub">M ${a.mtf.monthly} • W ${a.mtf.weekly} • D ${a.mtf.daily}</div></div><div class="v2-card v2-c3"><div class="v2-sub">WEINSTEIN</div><div class="v2-kpi v2-purple" style="font-size:19px">${esc(a.weinstein.stage)}</div><div class="v2-sub">30W slope ${pct(a.weinstein.slopePct)}</div></div><div class="v2-card v2-c4"><h2>Elder</h2><div class="v2-kpi ${a.elder.impulse==='GREEN'?'v2-good':a.elder.impulse==='RED'?'v2-bad':'v2-info'}" style="font-size:20px">Impulse ${esc(a.elder.impulse||'—')}</div><div class="v2-sub">Triple Screen: <b>${esc(a.elder.tripleScreen||'—')}</b><br>Weekly ${esc(a.elder.weeklyTrend||'—')} • Daily ${esc(a.elder.dailyTrend||'—')}<br>Force Index ${num(a.elder.forceIndex,0)}</div></div>`)}
+      ${group('relative','Sức mạnh tương đối và điểm thành phần',`<div class="v2-card v2-c6"><h2>RS V2</h2><div class="v2-sub">So với ${esc(settings().benchmarkTicker||'VNINDEX')}</div><div style="margin-top:10px">${scorebar('RS Rating',x.rsPercentile||0)}<div class="v2-between"><span>1M</span><b>${a.periodAvailability?.[21]?.available?pct(a.rs.rs1m):'Chưa đủ dữ liệu cùng kỳ'}</b></div><div class="v2-between"><span>3M</span><b>${a.periodAvailability?.[63]?.available?pct(a.rs.rs3m):'Chưa đủ dữ liệu cùng kỳ'}</b></div><div class="v2-between"><span>6M</span><b>${a.periodAvailability?.[126]?.available?pct(a.rs.rs6m):'Chưa đủ dữ liệu cùng kỳ'}</b></div><div class="v2-between"><span>12M</span><b>${a.periodAvailability?.[252]?.available?pct(a.rs.rs12m):'Chưa đủ dữ liệu cùng kỳ'}</b></div></div></div>
+    <div class="v2-card v2-c6"><h2>Multi Score</h2>${Object.entries(a.scores).map(([k,v])=>scorebar(({trend:'Trend',momentum:'Momentum',volume:'Volume',rs:'RS',pattern:'Pattern',quality:'Quality',risk:'Risk'})[k]||k,v)).join('')}</div>`)}
+      ${group('volume','Khối lượng và biến động',`<div class="v2-card v2-c4"><h2>Volume Intelligence</h2><div class="v2-kpi v2-${tone(a.volume.score||0)}">${Math.round(a.volume.score||0)}</div><div class="v2-sub">${esc(a.volume.label||'—')}</div><div style="margin-top:9px">${chip('RelVol '+num(a.volume.relVol,2),a.volume.relVol>=1.5?'good':'')}${chip('Z '+num(a.volume.zScore,2))}${chip(a.volume.dryUp?'Dry-up':'No dry-up',a.volume.dryUp?'good':'')}${chip(a.volume.climax?'Climax':'No climax',a.volume.climax?'warn':'')}</div></div>
+    <div class="v2-card v2-c4"><h2>Bollinger</h2><div class="v2-kpi v2-info" style="font-size:19px">${esc(a.bollinger.squeeze||'—')}</div><div class="v2-sub">BandWidth ${pct(a.bollinger.bandwidth,2)} • percentile ${num(a.bollinger.bandwidthPercentile,0)}<br>%B ${pct(a.bollinger.percentB,1)}. Squeeze chỉ đo co volatility, không dự đoán hướng.</div></div><div class="v2-card v2-c4"><h2>Anchored VWAP</h2><div class="v2-sub">Giá ${num(a.last,0)}</div><div style="margin-top:10px"><div class="v2-between"><span>52W Low</span><b>${num(av.from52wLow,0)}</b></div><div class="v2-between"><span>52W High</span><b>${num(av.from52wHigh,0)}</b></div><div class="v2-between"><span>Max Volume</span><b>${num(av.fromMaxVolume,0)}</b></div><div class="v2-between"><span>Breakout</span><b>${num(av.fromBreakout,0)}</b></div></div></div>`)}
+      ${group('pattern','Mẫu hình giá',`<div class="v2-card v2-c4"><h2>VCP V2</h2><div class="v2-kpi v2-${tone(a.vcp.confidence)}">${Math.round(a.vcp.confidence)}</div><div class="v2-sub">${esc(a.vcp.label)} • Pivot ${num(a.vcp.pivot,0)} • cách pivot ${pct(a.vcp.distanceToPivotPct)}</div><div style="margin-top:8px">${(a.vcp.contractions||[]).map((v,i)=>chip(['60D','30D','15D','7D'][i]+' '+pct(v,1),i>0&&v<a.vcp.contractions[i-1]?'good':'')).join('')}</div></div>
     <div class="v2-card v2-c4"><h2>O’Neil Patterns</h2><div class="v2-sub">Best match</div><div class="v2-kpi v2-info" style="font-size:18px">${esc(op.best?.[0]||'—')} ${Math.round(op.best?.[1]||0)}</div><div style="margin-top:8px">${chip('Cup '+Math.round(op.cupWithHandle?.confidence||0),op.cupWithHandle?.detected?'good':'')}${chip('Flat '+Math.round(op.flatBase?.confidence||0),op.flatBase?.detected?'good':'')}${chip('Double '+Math.round(op.doubleBottom?.confidence||0),op.doubleBottom?.detected?'good':'')}</div></div>
-    <div class="v2-card v2-c4"><h2>Wyckoff Events</h2><div class="v2-kpi v2-${tone(wy.score||0)}" style="font-size:18px">${esc(wy.phase||'—')}</div><div style="margin-top:8px">${chip(wy.spring?'Spring ✓':'Spring —',wy.spring?'good':'')}${chip(wy.sos?'SOS ✓':'SOS —',wy.sos?'good':'')}${chip(wy.lps?'LPS ✓':'LPS —',wy.lps?'good':'')}${chip(wy.upthrust?'Upthrust ⚠':'Upthrust —',wy.upthrust?'bad':'')}</div></div>
-    <div class="v2-card v2-c4"><h2>Elder</h2><div class="v2-kpi ${a.elder.impulse==='GREEN'?'v2-good':a.elder.impulse==='RED'?'v2-bad':'v2-info'}" style="font-size:20px">Impulse ${esc(a.elder.impulse||'—')}</div><div class="v2-sub">Triple Screen: <b>${esc(a.elder.tripleScreen||'—')}</b><br>Weekly ${esc(a.elder.weeklyTrend||'—')} • Daily ${esc(a.elder.dailyTrend||'—')}<br>Force Index ${num(a.elder.forceIndex,0)}</div></div>
-    <div class="v2-card v2-c4"><h2>Anchored VWAP</h2><div class="v2-sub">Giá ${num(a.last,0)}</div><div style="margin-top:10px"><div class="v2-between"><span>52W Low</span><b>${num(av.from52wLow,0)}</b></div><div class="v2-between"><span>52W High</span><b>${num(av.from52wHigh,0)}</b></div><div class="v2-between"><span>Max Volume</span><b>${num(av.fromMaxVolume,0)}</b></div><div class="v2-between"><span>Breakout</span><b>${num(av.fromBreakout,0)}</b></div></div></div>
-    <div class="v2-card v2-c8"><h2>Explainable Evidence</h2><div class="v2-evidence"><div><b class="v2-good">Evidence (${a.evidence.length})</b><div style="margin-top:7px">${a.evidence.map(x=>chip('✓ '+x,'good')).join('')}</div></div><div><b class="v2-bad">Violations (${a.violations.length})</b><div style="margin-top:7px">${a.violations.map(x=>chip('• '+x,'bad')).join('')}</div></div></div><div class="v2-ai" style="margin-top:10px"><b>AI-Lite:</b> ${esc(Q.narrative(x.ticker,a))}</div></div>`}
+    <div class="v2-card v2-c4"><h2>Wyckoff Events</h2><div class="v2-kpi v2-${tone(wy.score||0)}" style="font-size:18px">${esc(wy.phase||'—')}</div><div style="margin-top:8px">${chip(wy.spring?'Spring ✓':'Spring —',wy.spring?'good':'')}${chip(wy.sos?'SOS ✓':'SOS —',wy.sos?'good':'')}${chip(wy.lps?'LPS ✓':'LPS —',wy.lps?'good':'')}${chip(wy.upthrust?'Upthrust ⚠':'Upthrust —',wy.upthrust?'bad':'')}</div></div>`)}
+    </section>`;
+  }
 
   const advChartData=new WeakMap();
   function drawAdvChart(x,a){
@@ -9156,10 +9408,10 @@ const cv=document.getElementById('v2AdvCanvas');if(!cv)return;const ctx=cv.getCo
     }
   }
 
-  function setupPalette(){const ov=document.getElementById('v2PaletteOverlay'),inp=document.getElementById('v2PaletteInput'),list=document.getElementById('v2CommandList');if(!ov||!inp||!list)return;const open=()=>{ov.classList.add('show');inp.value='';renderCommands('');setTimeout(()=>inp.focus(),20)},close=()=>ov.classList.remove('show');document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();e.stopImmediatePropagation();open()}else if(e.key==='Escape')close()},true);ov.addEventListener('click',e=>{if(e.target===ov)close()});inp.addEventListener('input',()=>renderCommands(inp.value));inp.addEventListener('keydown',e=>{if(e.key==='Enter'){list.querySelector('.v2-command')?.click()}});function renderCommands(q){q=q.trim().toLowerCase();const tickers=currentMetrics().map(x=>x.ticker);const cmds=[{k:'dashboard market',t:'Mở Dashboard Pro',f:()=>showV2('dashboard')},{k:'lab research',t:'Mở Research Lab',f:()=>showV2('lab')},{k:'guide hdsd help',t:'Mở HDSD cho người mới',f:()=>showV2('guide')},{k:'screener filter',t:'Mở Screener',f:()=>Tracker140.switchView('screener')},{k:'backup settings',t:'Mở Setting → Display / Backup',f:()=>Tracker140.switchView('settings')},{k:'vcp scan',t:'Xem Top VCP trong Research Lab',f:()=>{const best=[...advMap.entries()].sort((a,b)=>b[1].vcp.confidence-a[1].vcp.confidence)[0];if(best)meta.selected=best[0];showV2('lab')}}];tickers.forEach(t=>cmds.push({k:t.toLowerCase(),t:`Mở ${t} trong Research Lab`,f:()=>{meta.selected=t;showV2('lab')}}));const hit=cmds.filter(c=>!q||c.k.includes(q)||c.t.toLowerCase().includes(q)).slice(0,12);list.innerHTML=hit.map((c,i)=>`<div class="v2-command" data-ci="${i}">${esc(c.t)}</div>`).join('')||'<div class="v2-command">Không có lệnh phù hợp.</div>';list.querySelectorAll('[data-ci]').forEach(x=>x.onclick=()=>{hit[+x.dataset.ci].f();close()})}}
+  function setupPalette(){const ov=document.getElementById('v2PaletteOverlay'),inp=document.getElementById('v2PaletteInput'),list=document.getElementById('v2CommandList');if(!ov||!inp||!list)return;const open=()=>{ov.classList.add('show');inp.value='';renderCommands('');setTimeout(()=>inp.focus(),20)},close=()=>ov.classList.remove('show');document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();e.stopImmediatePropagation();open()}else if(e.key==='Escape')close()},true);ov.addEventListener('click',e=>{if(e.target===ov)close()});inp.addEventListener('input',()=>renderCommands(inp.value));inp.addEventListener('keydown',e=>{if(e.key==='Enter'){list.querySelector('.v2-command')?.click()}});function renderCommands(q){q=q.trim().toLowerCase();const tickers=currentMetrics().map(x=>x.ticker);const cmds=[{k:'dashboard market',t:'Mở Thị trường',f:()=>showV2('dashboard')},{k:'lab research',t:'Mở Research Lab',f:()=>showV2('lab')},{k:'guide hdsd help',t:'Mở HDSD cho người mới',f:()=>showV2('guide')},{k:'screener filter',t:'Mở Screener',f:()=>Tracker140.switchView('screener')},{k:'backup settings',t:'Mở Cài đặt',f:()=>Tracker140.switchView('settings')},{k:'vcp scan',t:'Xem Top VCP trong Research Lab',f:()=>{const best=[...advMap.entries()].sort((a,b)=>b[1].vcp.confidence-a[1].vcp.confidence)[0];if(best)meta.selected=best[0];showV2('lab')}}];tickers.forEach(t=>cmds.push({k:t.toLowerCase(),t:`Mở ${t} trong Research Lab`,f:()=>{meta.selected=t;showV2('lab')}}));const hit=cmds.filter(c=>!q||c.k.includes(q)||c.t.toLowerCase().includes(q)).slice(0,12);list.innerHTML=hit.map((c,i)=>`<div class="v2-command" data-ci="${i}">${esc(c.t)}</div>`).join('')||'<div class="v2-command">Không có lệnh phù hợp.</div>';list.querySelectorAll('[data-ci]').forEach(x=>x.onclick=()=>{hit[+x.dataset.ci].f();close()})}}
 
   function hookUpdates(){try{const prev=renderAll;renderAll=function(){prev();setTimeout(()=>computeAdvanced(),10)}}catch(_){} }
-  async function init(){if(!injectShell()){setTimeout(init,80);return}hookUpdates();await idb.open();showV2(ls.get('lastView','dashboard'));computeAdvanced();document.querySelectorAll('[data-v2]').forEach(b=>b.addEventListener('click',()=>ls.set('lastView',b.dataset.v2)));window.Tracker2={version:VERSION,computeAdvanced,advMap,show:showV2,idb,marketHealth,getAdvanced:t=>advMap.get(t)};console.log('Tracker v2 ready')}
+  async function init(){if(!injectShell()){setTimeout(init,80);return}hookUpdates();await idb.open();computeAdvanced();document.querySelectorAll('[data-v2]').forEach(b=>b.addEventListener('click',()=>ls.set('lastView',b.dataset.v2)));window.Tracker2={version:VERSION,computeAdvanced,advMap,show:showV2,openLabTicker,idb,marketHealth,renderCompactPanels,getAdvanced:t=>advMap.get(t)};renderCompactPanels();console.log('Tracker v2 ready')}
   setTimeout(init,0);
 })();
 
@@ -9262,7 +9514,7 @@ const cv=document.getElementById('v2AdvCanvas');if(!cv)return;const ctx=cv.getCo
   function enhance(){
     scheduled=false;observer.disconnect();
     document.querySelectorAll('main .panel, .t140-card, .v2-card, .sidebar-pipeline-panel, main .card, .setting-group').forEach(card=>{
-      if(card.matches('#t140-overview .t140-col-3')||card.id==='dataCenterPanel'||card.closest('.tracker-redundant-summary, .tracker-leader-grid, #t140-portfolio')||card.querySelector(':scope > .tracker-fold-button'))return;
+      if(card.closest('[data-compact-native]')||card.matches('#t140-overview .t140-col-3')||card.id==='dataCenterPanel'||card.closest('.tracker-redundant-summary, .tracker-leader-grid, #t140-portfolio')||card.querySelector(':scope > .tracker-fold-button'))return;
       const head=card.querySelector(':scope > .panel-head, :scope > .sidebar-subhead, :scope > h2, :scope > h3, :scope > .label, :scope > .t140-muted') || [...card.children].find(el=>el.querySelector('h2,h3')) || card.querySelector(':scope > .v2-sub');
       if(!head)return;
       const title=(head.querySelector('.panel-title,h2,h3')||head).textContent.trim().replace(/\s+/g,' ');
@@ -9443,7 +9695,7 @@ const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(en
 <script id="collapseLayoutScript">
 (()=>{'use strict';try{
 let pending;const tracked=new WeakSet(),observed=new Set(),baseOverflow=new WeakMap();
-function layout(){clearTimeout(pending);for(const c of observed)if(!c.isConnected){ro.unobserve(c);observed.delete(c)}document.querySelectorAll('.v2-grid,.t140-grid,#regimePlaybook,#trackerScoreSummary').forEach(g=>{if(!g.getClientRects().length)return;const children=[...g.children].filter(c=>c.matches('.v2-card,.t140-card,.regime-box,.card'));if(children.length<2)return;if(!g.classList.contains('tx-masonry'))g.classList.add('tx-masonry');const native=CSS.supports('grid-template-rows','masonry');if(g.classList.contains('tx-native')!==native)g.classList.toggle('tx-native',native);const cols=innerWidth<=600?1:Math.max(1,Math.floor((g.clientWidth+16)/296));children.forEach(c=>{if(!c.classList.contains('tx-masonry-item'))c.classList.add('tx-masonry-item');const old=c.className.match(/(?:v2-c|t140-col-)(12|8|6|4|3)(?:\s|$)/),n=old?Number(old[1]):3;const span=n===12?cols:n===8?Math.min(cols,Math.max(2,Math.round(cols*2/3))):n===6?Math.max(1,Math.ceil(cols/2)):1;if(c.style.getPropertyValue('--tx-cols')!==String(span))c.style.setProperty('--tx-cols',String(span));if(!tracked.has(c)){tracked.add(c);observed.add(c);ro.observe(c)}});children.forEach(c=>{const rows=Math.ceil(c.getBoundingClientRect().height+16);if(c.style.getPropertyValue('--tx-rows')!==String(rows))c.style.setProperty('--tx-rows',String(rows))})})}
+function layout(){clearTimeout(pending);for(const c of observed)if(!c.isConnected){ro.unobserve(c);observed.delete(c)}document.querySelectorAll('.v2-grid,.t140-grid,#regimePlaybook,#trackerScoreSummary').forEach(g=>{if(g.closest('[data-compact-native]')||!g.getClientRects().length)return;const children=[...g.children].filter(c=>c.matches('.v2-card,.t140-card,.regime-box,.card'));if(children.length<2)return;if(!g.classList.contains('tx-masonry'))g.classList.add('tx-masonry');const native=CSS.supports('grid-template-rows','masonry');if(g.classList.contains('tx-native')!==native)g.classList.toggle('tx-native',native);const cols=innerWidth<=600?1:Math.max(1,Math.floor((g.clientWidth+16)/296));children.forEach(c=>{if(!c.classList.contains('tx-masonry-item'))c.classList.add('tx-masonry-item');const old=c.className.match(/(?:v2-c|t140-col-)(12|8|6|4|3)(?:\s|$)/),n=old?Number(old[1]):3;const span=n===12?cols:n===8?Math.min(cols,Math.max(2,Math.round(cols*2/3))):n===6?Math.max(1,Math.ceil(cols/2)):1;if(c.style.getPropertyValue('--tx-cols')!==String(span))c.style.setProperty('--tx-cols',String(span));if(!tracked.has(c)){tracked.add(c);observed.add(c);ro.observe(c)}});children.forEach(c=>{const rows=Math.ceil(c.getBoundingClientRect().height+16);if(c.style.getPropertyValue('--tx-rows')!==String(rows))c.style.setProperty('--tx-rows',String(rows))})})}
 function schedule(){clearTimeout(pending);pending=setTimeout(()=>{try{layout()}catch(e){console.warn('Bố cục thẻ:',e)}},60)}
 const ro=new ResizeObserver(schedule),mo=new MutationObserver(schedule);TrackerViewRuntime.observe(mo,{childList:true,subtree:true});
 // Tạo hai khung vẽ rõ ràng để max-height chuyển từ 0 sang chiều cao nội dung.
@@ -11119,13 +11371,13 @@ function chip(node,key,getValue){const prior=seenChips.get(node);const value=get
 function scan(){observer.disconnect();try{
 for(const [node] of records)if(!node.isConnected)records.delete(node);
 if(document.body.classList.contains('th-help-off')===enabled)document.body.classList.toggle('th-help-off',!enabled);
-document.querySelectorAll('.v2-card,.t140-card,.regime-box').forEach(attachCard);
+document.querySelectorAll('.v2-card,.t140-card,.regime-box').forEach(c=>{if(!c.closest('[data-compact-native]'))attachCard(c)});
 document.querySelectorAll('th,.setting-group>.field>label').forEach(label=>{if(label.dataset.help)return;let key=aliases.get(norm(clean(label)));if(label.tagName==='TH'&&label.closest('table')?.querySelector('th')&&/Confluence/.test(clean(label.closest('thead')))){if(clean(label)==='Base')key='Base Quality';if(clean(label)==='Volume')key='Volume Intelligence';if(clean(label)==='VCP')key='VCP V2'}if(!key)return;const control=label.parentElement.querySelector('input,select');const get=()=>label.tagName==='TH'?'':control?(control.tagName==='SELECT'?clean(control.selectedOptions[0]):control.value):'';label.append(info(key,get));label.dataset.help='1'});
-document.querySelectorAll('.v2-card .v2-chip,.v2-card .v2-scorebar,.v2-card .v2-between,.t140-sector-row').forEach(n=>{if(n.closest('thead,tbody,.th-help-ui'))return;let key,valueNode;if(n.matches('.v2-chip')){const s=clean(n);key=[...aliases].filter(([a])=>norm(s)===a||norm(s).startsWith(a+' ')).sort((a,b)=>b[0].length-a[0].length)[0]?.[1];valueNode=n}else if(n.matches('.t140-sector-row')){const targets=[...n.children];const rs=targets.find(c=>/^RS\s+\d/.test(clean(c)));if(rs)chip(rs,'RS ngành',()=>clean(rs).replace(/^RS\s+/,''));const ret=targets.at(-1);if(ret&&/%/.test(clean(ret)))chip(ret,'Lợi suất ngành 20D',()=>clean(ret));return}else{const l=n.firstElementChild;key=aliases.get(norm(clean(l)));valueNode=n.querySelector('b')||n.lastElementChild;if(n.closest('.v2-card')?.querySelector('h2')&&clean(n.closest('.v2-card').querySelector('h2'))==='Anchored VWAP'&&clean(l)==='Breakout')key='Anchored VWAP'}if(key==='Risk'&&clean(n.closest('.v2-card')?.querySelector('h2'))==='Multi Score')key='Risk (Multi Score)';if(key&&valueNode)chip(n,key,()=>clean(valueNode));});
+document.querySelectorAll('.v2-card .v2-chip,.v2-card .v2-scorebar,.v2-card .v2-between,.t140-sector-row').forEach(n=>{if(n.closest('thead,tbody,.th-help-ui,[data-compact-native]'))return;let key,valueNode;if(n.matches('.v2-chip')){const s=clean(n);key=[...aliases].filter(([a])=>norm(s)===a||norm(s).startsWith(a+' ')).sort((a,b)=>b[0].length-a[0].length)[0]?.[1];valueNode=n}else if(n.matches('.t140-sector-row')){const targets=[...n.children];const rs=targets.find(c=>/^RS\s+\d/.test(clean(c)));if(rs)chip(rs,'RS ngành',()=>clean(rs).replace(/^RS\s+/,''));const ret=targets.at(-1);if(ret&&/%/.test(clean(ret)))chip(ret,'Lợi suất ngành 20D',()=>clean(ret));return}else{const l=n.firstElementChild;key=aliases.get(norm(clean(l)));valueNode=n.querySelector('b')||n.lastElementChild;if(n.closest('.v2-card')?.querySelector('h2')&&clean(n.closest('.v2-card').querySelector('h2'))==='Anchored VWAP'&&clean(l)==='Breakout')key='Anchored VWAP'}if(key==='Risk'&&clean(n.closest('.v2-card')?.querySelector('h2'))==='Multi Score')key='Risk (Multi Score)';if(key&&valueNode)chip(n,key,()=>clean(valueNode));});
 document.querySelectorAll('.t140-card').forEach(card=>{if(clean(card.querySelector('h2'))!=='4 chu kỳ cổ phiếu')return;card.querySelectorAll(':scope>div').forEach(n=>{const key=aliases.get(norm(clean(n.querySelector(':scope>span'))));const b=n.querySelector(':scope>b');if(key&&b)chip(n,key,()=>clean(b))})});
 document.querySelectorAll('.v2-heat .cell').forEach(n=>{const label=n.querySelector('span');if(label)chip(label,'RS ngành 3M',()=>clean(label))});
 // Các giá trị phụ nằm trong câu được giữ nguyên; thêm nút riêng cho từng giá trị đọc được.
-document.querySelectorAll('.v2-card>.v2-sub').forEach(n=>{if(n.dataset.helpSub)return;const s=clean(n),items=[];for(const [rx,key] of [[/Distribution Days:\s*([\d]+)/,'Distribution Days'],[/> MA200:\s*([\d.,]+%)/,'Breadth > MA200'],[/BandWidth\s*([\d.,]+%)/,'BandWidth'],[/%B\s*([\d.,]+%)/,'%B'],[/Force Index\s*([-+\d.,]+)/,'Force Index'],[/Triple Screen:\s*(PASS|WAIT|AVOID)/,'Triple Screen'],[/Pivot\s*([\d.,]+)/,'Pivot']]){const m=s.match(rx);if(m)items.push([key,rx])}if(items.length){const box=document.createElement('span');box.className='th-help-ui';items.forEach(([key,rx])=>box.append(info(key,()=>clean(n).match(rx)?.[1]||'')));n.append(box);n.dataset.helpSub='1'}});
+document.querySelectorAll('.v2-card>.v2-sub').forEach(n=>{if(n.dataset.helpSub||n.closest('[data-compact-native]'))return;const s=clean(n),items=[];for(const [rx,key] of [[/Distribution Days:\s*([\d]+)/,'Distribution Days'],[/> MA200:\s*([\d.,]+%)/,'Breadth > MA200'],[/BandWidth\s*([\d.,]+%)/,'BandWidth'],[/%B\s*([\d.,]+%)/,'%B'],[/Force Index\s*([-+\d.,]+)/,'Force Index'],[/Triple Screen:\s*(PASS|WAIT|AVOID)/,'Triple Screen'],[/Pivot\s*([\d.,]+)/,'Pivot']]){const m=s.match(rx);if(m)items.push([key,rx])}if(items.length){const box=document.createElement('span');box.className='th-help-ui';items.forEach(([key,rx])=>box.append(info(key,()=>clean(n).match(rx)?.[1]||'')));n.append(box);n.dataset.helpSub='1'}});
 document.querySelectorAll('#resultBody [data-label],.pipeline-stock-card [data-label]').forEach(n=>{if(pendingCells.has(n)||!aliases.has(norm(n.dataset.label)))return;pendingCells.add(n);cellObserver.observe(n)});
 document.querySelectorAll('.cux-tools').forEach(bar=>{if(bar.querySelector('.th-help-switch'))return;const l=document.createElement('label');l.className='th-help-switch th-help-ui';const c=document.createElement('input');c.type='checkbox';c.setAttribute('role','switch');c.checked=enabled;c.onchange=()=>{enabled=c.checked;try{localStorage.setItem(KEY,JSON.stringify(enabled))}catch(_){}document.body.classList.toggle('th-help-off',!enabled);document.querySelectorAll('.th-help-switch input').forEach(x=>x.checked=enabled)};l.append(c,document.createTextNode('Hiện giải thích'));bar.append(l)});
 }catch(e){console.warn('Giải thích chỉ số:',e)}finally{TrackerViewRuntime.observe(observer,{childList:true,subtree:true,characterData:true})}}
@@ -11159,7 +11411,7 @@ const numeric=new Set(['Giá','GTGD TB20','Cách đỉnh 52W','RS Percentile','R
 function source(detail){return typeof state!=='undefined'?(state.stages?.[detail.dataset.stage]||[]):[]}
 function cellsFromMetric(x){const doc=new DOMParser().parseFromString('<table><tbody>'+rowHtml(x)+'</tbody></table>','text/html');const row=document.createElement('article');row.className='pipeline-stock-card';row.setAttribute('aria-label',x.ticker);doc.querySelectorAll('td').forEach(td=>{const cell=document.createElement('div');for(const a of td.attributes)cell.setAttribute(a.name,a.value);while(td.firstChild)cell.append(td.firstChild);row.append(cell)});row.querySelectorAll('[data-detail]').forEach(b=>b.addEventListener('click',()=>openDetail(b.dataset.detail)));row.querySelectorAll('[data-watch]').forEach(b=>b.addEventListener('click',()=>toggleWatch(b.dataset.watch)));return row}
 function help(label,target){const canonical=[...document.querySelectorAll('#resultTableWrap th')].find(n=>text(n.childNodes[0])===label||text(n).replace(/\s+/g,' ').startsWith(label));const original=canonical?.querySelector('.th-info');if(!original)return;const b=original.cloneNode(true);b.removeAttribute('id');b.onclick=e=>{e.stopPropagation();original.click()};target.append(b)}
-function prepare(row,r){if(row.dataset.dx6Row)return;row.dataset.dx6Row='1';row.setAttribute('role','row');row.tabIndex=0;const ticker=text(row.querySelector('.ticker'));row.setAttribute('aria-label',ticker+' — mở chi tiết');row.addEventListener('click',e=>{if(e.target.closest('button,a,input,select,.th-help-ui'))return;openDetail(ticker)});row.addEventListener('keydown',e=>{if(e.target!==row)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();openDetail(ticker)}});
+function prepare(row,r){if(row.dataset.dx6Row)return;row.dataset.dx6Row='1';row.setAttribute('role','row');row.tabIndex=0;const ticker=text(row.querySelector('.ticker'));row.setAttribute('aria-label',ticker+' — mở chi tiết');row.addEventListener('click',e=>{if(e.target.closest('button,a,input,select,.th-help-ui'))return;openTrackerTicker(ticker)});row.addEventListener('keydown',e=>{if(e.target!==row)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();openTrackerTicker(ticker)}});
 const main=row.querySelector('[data-label="Mã"]');const ex=row.querySelector('[data-label="Sàn"]');const date=row.querySelector('[data-label="Ngày"]'),quality=row.querySelector('[data-label="Data"]');
 row.querySelectorAll(':scope>[data-label]').forEach(cell=>{const label=cell.dataset.label;cell.setAttribute('role','cell');cell.style.setProperty('--dx6-col',r.columns.indexOf(label)+1);if(numeric.has(label))cell.classList.add('dx6-number');if(['Ngày','Data'].includes(label))cell.classList.add('dx6-meta-cell');if(label==='Cách đỉnh 52W'){const n=number(text(cell));if(Number.isFinite(n)){cell.style.setProperty('color',n>=-5?'var(--pos)':n<=-20?'var(--neg)':'var(--muted)','important')}}});
 if(ex){const value=text(ex).replace(/UNKNOWN/g,'').trim();if(!value||/^(nan|none|null|n\/a|-)$/i.test(value)){for(const n of [...ex.childNodes])if(n.nodeType===3)n.textContent='—';ex.title='Chưa có thông tin sàn'}else{const span=document.createElement('span');span.className='dx6-exchange';span.dataset.exchange=value;for(const n of [...ex.childNodes])if(n.nodeType===3)span.append(n);ex.prepend(span)}}
@@ -11196,7 +11448,7 @@ function group(root,name,kind){const s=document.createElement('section');s.class
 if(kind==='analysis'||kind==='system'){const b=document.createElement('button');b.type='button';b.className='dx6-group-toggle';b.innerHTML=svg;const nameNode=document.createElement('span');nameNode.textContent=name;b.append(nameNode);b.id=s.id+'-heading';content.id=s.id+'-content';b.setAttribute('aria-controls',content.id);content.setAttribute('role','region');content.setAttribute('aria-labelledby',b.id);const key='workspace:'+s.id;let closed=kind==='system';try{const saved=JSON.parse(localStorage.getItem(KEY)||'{}');if(typeof saved[key]==='boolean')closed=saved[key]}catch(_){}function set(v,persist){s.dataset.closed=String(v);b.setAttribute('aria-expanded',String(!v));content.inert=v;content.setAttribute('aria-hidden',String(v));if(persist)store(key,v);if(!v)setTimeout(()=>window.dispatchEvent(new Event('resize')),230)}b.onclick=()=>set(s.dataset.closed!=='true',true);h.append(b);set(closed,false)}else h.textContent=name;return{s,grid}}
 function module(card,span=4){card.classList.add('dx6-module');card.style.setProperty('--dx6-span',span);if(span===12)card.classList.add('dx6-full');const head=card.querySelector(':scope>h2,:scope>h3,:scope>.v2-between');if(head&&!head.parentElement.classList.contains('dx6-module-head')){const wrap=document.createElement('div');wrap.className='dx6-module-head';head.before(wrap);wrap.append(head);const help=card.querySelector(':scope>.th-header-help');if(help)wrap.append(help);const ranges=card.querySelector(':scope>.dx-ranges');if(ranges&&card.querySelector('canvas'))wrap.append(ranges)}const verdict=card.querySelector('.th-badge')?.dataset.verdict;card.style.setProperty('--dx6-verdict',({good:'var(--pos)',neutral:'#f5b82e',caution:'var(--neg)'})[verdict]||'var(--muted)')}
 function kpi(card){if(!card.classList.contains('dx6-kpi'))card.classList.add('dx6-kpi');if(card.style.getPropertyValue('--dx6-span')!=='3')card.style.setProperty('--dx6-span','3');for(const cl of ['is-folded','px-block-closed','cux-closed'])if(card.classList.contains(cl))card.classList.remove(cl);card.querySelectorAll(':scope>.cux-piece').forEach(p=>{if(p.classList.contains('cux-hidden'))p.classList.remove('cux-hidden');if(p.inert)p.inert=false;if(p.hasAttribute('aria-hidden'))p.removeAttribute('aria-hidden');if(p.style.maxHeight)p.style.maxHeight=''});const value=text(card.querySelector(':scope>.v2-kpi,:scope>.t140-kpi'));const textKpi=String(/[A-Za-z]/.test(value)||value.length>12);if(card.dataset.dx6TextKpi!==textKpi)card.dataset.dx6TextKpi=textKpi;const v=card.querySelector('.th-badge')?.dataset.verdict,color=({good:'var(--pos)',neutral:'#f5b82e',caution:'var(--neg)'})[v]||'var(--muted)';if(card.style.getPropertyValue('--dx6-verdict')!==color)card.style.setProperty('--dx6-verdict',color)}
-function arrange(root,view){if(roots.has(root)&&root.querySelector(':scope>.dx6-quicknav'))return;const cards=[...root.children].filter(c=>c.matches('.v2-card,.t140-card'));if(!cards.length)return;if(view==='lab'&&!cards.some(c=>c.querySelector('canvas')))return;roots.add(root);root.classList.add('dx6-workspace');const map=new Map(cards.map(c=>[title(c),c])),find=name=>map.get(name)||cards.find(c=>title(c).includes(name));const nav=document.createElement('nav');nav.className='dx6-quicknav';nav.setAttribute('aria-label','Điều hướng nội dung '+view);const pickerCard=cards.find(c=>c.querySelector('.lab-picker'));if(pickerCard)pickerCard.after(nav);else root.prepend(nav);const sections=[];const kp=group(root,'Chỉ số chính','kpi');sections.push(kp);const work=group(root,'Bảng & biểu đồ','work');sections.push(work);
+function arrange(root,view){if(root.closest('[data-compact-native]'))return;if(roots.has(root)&&root.querySelector(':scope>.dx6-quicknav'))return;const cards=[...root.children].filter(c=>c.matches('.v2-card,.t140-card'));if(!cards.length)return;if(view==='lab'&&!cards.some(c=>c.querySelector('canvas')))return;roots.add(root);root.classList.add('dx6-workspace');const map=new Map(cards.map(c=>[title(c),c])),find=name=>map.get(name)||cards.find(c=>title(c).includes(name));const nav=document.createElement('nav');nav.className='dx6-quicknav';nav.setAttribute('aria-label','Điều hướng nội dung '+view);const pickerCard=cards.find(c=>c.querySelector('.lab-picker'));if(pickerCard)pickerCard.after(nav);else root.prepend(nav);const sections=[];const kp=group(root,'Chỉ số chính','kpi');sections.push(kp);const work=group(root,'Bảng & biểu đồ','work');sections.push(work);
 function put(section,names,spans){names.forEach((name,i)=>{const c=find(name);if(!c)return;section.grid.append(c);if(section===kp)kpi(c);else module(c,Array.isArray(spans)?spans[i]:spans||4);map.delete(title(c));cards.splice(cards.indexOf(c),1)})}
 if(view==='dashboard'){put(kp,['MARKET HEALTH','O’NEIL MARKET','BREADTH > MA50','LEADERSHIP']);put(work,['Top Setups — Evidence Ranking','Market Timing','Sector Rotation'],12);const system=group(root,'Dữ liệu & hệ thống','system');sections.push(system);put(system,['Data Engine V2'],12);system.s.classList.add('dx6-system');const status=document.getElementById('v2EngineStatus');if(status){status.classList.add('dx6-worker-status');nav.append(status)}const labels={v2SaveDataset:'Lưu offline',v2LoadDataset:'Tải',v2ClearDataset:'Xóa'};for(const [id,name]of Object.entries(labels)){const b=document.getElementById(id);if(b)b.textContent=name}}
 if(view==='lab'){put(kp,['CONFLUENCE','BASE QUALITY','MTF','WEINSTEIN']);put(work,['Advanced Chart','Giá phiên','RS V2','Multi Score'],[8,4,6,6]);const chart=work.grid.querySelector('canvas')?.closest('.v2-card');chart?.classList.add('dx6-chart-card');for(const [name,items]of [['Khối lượng & biến động',['Volume Intelligence','Bollinger']],['Mẫu hình & chu kỳ',['VCP V2','O’Neil Patterns','Wyckoff Events']],['Hành động & rủi ro',['Elder','Anchored VWAP']],['Bằng chứng tổng hợp',['Explainable Evidence']]]){const g=group(root,name,'analysis');sections.push(g);put(g,items,items.length===1?12:items.length===2?6:4)}}
@@ -11230,30 +11482,30 @@ function cls(n,key){if(!n||n.classList.contains(key))return;n.classList.add(key)
 function on(n,type,fn,options){if(!n)return;n.addEventListener(type,fn,options);const off=()=>n.removeEventListener(type,fn,options);off.node=n;s.events.push(off)}
 function move(n,destination){if(!n)return()=>{};const mark=document.createComment('tracker mobile position');n.before(mark);destination.append(n);const restore=()=>{if(mark.isConnected){mark.replaceWith(n)}};s.undo.push(restore);return restore}
 function button(label,icon,fn,cl='mx-icon'){const b=el('button',cl);b.type='button';b.setAttribute('aria-label',label);b.title=label;if(icon)b.innerHTML=svg(icon);else b.textContent=label;b.onclick=()=>safe(fn);return b}
-function view(name){closeSheet();closeSearch();const original=document.querySelector('#tracker140Nav [data-'+(['dashboard','lab','guide'].includes(name)?'v2':'v')+'="'+name+'"]:not([hidden])');original?.click();window.scrollTo({top:0,behavior:'auto'});scan()}
+function view(name){closeSheet();closeSearch();const original=document.querySelector('#tracker140Nav [data-'+(['dashboard','lab','guide'].includes(name)?'v2':'v')+'="'+name+'"]:not([hidden])');if(name==='lab')window.Tracker2?.show?.('lab');else original?.click();window.scrollTo({top:0,behavior:'auto'});scan()}
 const reduced=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 cls(document.body,'mx-active');attr(document.body,'data-mx','active');
 // Tận dụng thanh dưới có sẵn và trả lại đúng các nút gốc khi rời mobile.
 let nav=document.querySelector('.t140-bottomnav');if(!nav){nav=root('nav','t140-bottomnav');document.body.append(nav)}
 const oldNav=[...nav.childNodes];oldNav.forEach(n=>n.remove());s.undo.push(()=>{nav.replaceChildren(...oldNav);const key=document.querySelector('#tracker140Nav button.active')?.dataset.v||'screener';nav.querySelectorAll('button[data-v]').forEach(b=>b.classList.toggle('active',b.dataset.v===key))});cls(nav,'mx-nav');attr(nav,'data-mx','navigation');attr(nav,'aria-label','Điều hướng chính');
-const navItems=[['screener','Screener','search'],['dashboard','Dashboard','dashboard'],['lab','Research','research'],['overview','Market Classic','market'],['more','Thêm','menu']];
+const navItems=[['screener','Sàng lọc','search'],['trading','Trading','dashboard'],['watchlist','Theo dõi','watch'],['dashboard','Thị trường','market'],['more','Cài đặt','settings']];
 for(const [key,label,icon]of navItems){const b=button(label,icon,()=>key==='more'?more():view(key),'');b.dataset.mxView=key;const t=el('span','',label);b.append(t);nav.append(b)}
 const header=root('header','mx-header');header.setAttribute('aria-label','Thanh trên Tracker');const logo=el('img','mx-logo');logo.src=document.querySelector('.side-logo')?.src||document.querySelector('.top-logo')?.src||'';logo.alt='Tracker';const title=el('span','mx-title','Screener');header.append(logo,title,button('Tìm mã','search',openSearch),button('Đổi Dark / Soft Light','theme',()=>{const prev=s.currentView||'screener',old=document.querySelector('#tracker140Nav [data-v="settings"]'),want=document.body.classList.contains('t140-soft-theme')?'dark':'soft';old?.click();const selector='#t140-settings [data-theme="'+want+'"]',target=document.querySelector(selector),card=target?.closest('.t140-card'),toggle=card?.querySelector('.cux-trigger,.px-block-toggle'),closed=toggle?.getAttribute('aria-expanded')==='false';if(closed)toggle.click();target?.click();if(closed)toggle.click();view(prev)}),button('Mở menu','menu',more));document.body.append(header);
 const market=root('div','mx-market');market.setAttribute('aria-label','Chỉ số VNINDEX');document.body.append(market);
 const search=root('div','mx-search');search.hidden=true;const searchBox=document.querySelector('.header-search');move(searchBox,search);search.append(button('Đóng tìm mã','close',closeSearch));document.body.append(search);
 function openSearch(){header.classList.remove('mx-away');search.hidden=false;document.getElementById('headerTickerSearch')?.focus()}
 function closeSearch(){search.hidden=true;document.getElementById('headerTickerSearch')?.blur()}
+window.TrackerCloseMobileSearch=closeSearch;s.undo.push(()=>{if(window.TrackerCloseMobileSearch===closeSearch)delete window.TrackerCloseMobileSearch});
 const floating=root('div','mx-float'),filterBtn=button('Bộ lọc',null,filters,'mx-filter-button'),topBtn=button('Lên đầu trang','up',()=>window.scrollTo({top:0,behavior:reduced()?'auto':'smooth'}),'mx-icon mx-top-button');floating.append(filterBtn,topBtn);document.body.append(floating);
 function more(){
-  const {body}=sheet('Thêm');
-  body.append(button('Watchlist','watch',()=>view('watchlist'),'mx-menu-item'));
+  const {body}=sheet('Cài đặt');
   const group=el('details','mx-settings'),summary=el('summary','mx-menu-item');
-  summary.setAttribute('aria-label','Setting');summary.innerHTML=svg('settings');
+  summary.textContent='Công cụ';group.open=true;
   group.append(summary);
-  for(const [name,label,icon] of [['guide','HDSD','guide'],['settings','Display','theme'],['backtest','Backtest','research'],['infor','Infor','data']]){
+  for(const [name,label,icon] of [['guide','Hướng dẫn','guide'],['settings','Hiển thị & dữ liệu','theme'],['backtest','Backtest','research'],['infor','Thông tin phiên DNSE','data']]){
     group.append(button(label,icon,()=>view(name),'mx-menu-item'));
   }
-  body.append(group,button('Nhập CSV / Data Center','data',dataSheet,'mx-menu-item'));
+  group.append(button('Nhập CSV / Data Center','data',dataSheet,'mx-menu-item'));body.append(group);
 }
 function sheet(name,full=false){closeSheet();const opener=document.activeElement,overlay=root('div',full?'mx-chart-full':'mx-overlay'),dialog=el('section','mx-sheet');dialog.id='mx-sheet-'+(++serial);dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');const heading=el('div','mx-sheet-head'),h=el('h2','',name);h.id=dialog.id+'-title';dialog.setAttribute('aria-labelledby',h.id);const exit=button('Đóng '+name,'close',closeSheet);heading.append(h,exit);const body=el('div','mx-sheet-body'),foot=el('div','mx-sheet-foot');dialog.append(heading,body,foot);overlay.append(dialog);document.body.append(overlay);const restore=[];
 for(const n of [...document.body.children]){if(n===overlay||n.matches('script,style'))continue;const before=n.inert;n.inert=true;restore.push(()=>{n.inert=before})}
@@ -11261,7 +11513,7 @@ const oldOverflow=document.body.style.overflow;document.body.style.overflow='hid
 s.sheet={overlay,dialog,heading,body,foot,restore,opener};overlay.addEventListener('click',e=>{if(e.target===overlay)closeSheet()});let touchY=0;heading.addEventListener('touchstart',e=>{touchY=e.touches[0].clientY},{passive:true});heading.addEventListener('touchend',e=>{if(e.changedTouches[0].clientY-touchY>70)closeSheet()},{passive:true});exit.focus();return s.sheet}
 function closeSheet(){const a=s.sheet;if(!a)return;s.sheet=null;for(const f of [...a.restore].reverse())safe(f);a.overlay.remove();if(a.opener?.isConnected&&!a.opener.closest('[inert]'))a.opener.focus({preventScroll:true});window.dispatchEvent(new Event('resize'))}
 s.undo.push(closeSheet);
-function filters(){const panel=document.getElementById('filterConfigPanel');if(!panel)return;view('screener');const a=sheet('Bộ lọc');a.restore.push(move(panel,a.body));a.foot.append(button('Đặt lại',null,()=>{panel.querySelectorAll('input:not([type=file]),select,textarea').forEach(i=>{if(i.matches('select')){[...i.options].forEach(o=>o.selected=o.defaultSelected)}else if(i.type==='checkbox'||i.type==='radio')i.checked=i.defaultChecked;else i.value=i.defaultValue;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))});scan()},'btn'),button('Áp dụng & chạy bộ lọc',null,()=>{document.getElementById('runBtn')?.click();closeSheet()},'btn primary'))}
+function filters(){const panel=document.getElementById('filterConfigPanel');if(!panel)return;view('screener');const a=sheet('Lọc nâng cao');a.restore.push(move(panel,a.body));const criteria=document.getElementById('engineCriteria');if(criteria)a.restore.push(move(criteria,a.body));a.foot.append(button('Đặt lại',null,()=>{panel.querySelectorAll('input:not([type=file]),select,textarea').forEach(i=>{if(i.matches('select')){[...i.options].forEach(o=>o.selected=o.defaultSelected)}else if(i.type==='checkbox'||i.type==='radio')i.checked=i.defaultChecked;else i.value=i.defaultValue;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))});scan()},'btn'),button('Áp dụng & chạy bộ lọc',null,()=>{document.getElementById('runBtn')?.click();closeSheet()},'btn primary'))}
 function dataSheet(){view('screener');const panel=document.getElementById('dataCenterPanel');const a=sheet('Nhập CSV');const total=el('label','btn primary','Chọn CSV tổng');total.htmlFor='csvInput';a.body.append(total);if(panel)a.restore.push(move(panel,a.body));const status=fileNodes.get(document.getElementById('csvInput'));if(status)a.restore.push(move(status,a.body));const note=el('p','mx-meta','Chọn CSV tổng hoặc từng file HOSE / HNX / UPCOM. File lớn hơn 20 MB có thể xử lý chậm trên điện thoại.');a.body.prepend(note)}
 window.TrackerUIOpenCsvMobile=dataSheet;s.undo.push(()=>{if(window.TrackerUIOpenCsvMobile===dataSheet)delete window.TrackerUIOpenCsvMobile;});
 // Giữ Ctrl+K của ứng dụng, đóng lớp mobile trước khi bảng lệnh gốc nhận phím.
@@ -11309,11 +11561,11 @@ const modals=new WeakSet();function modal(n){if(!n||modals.has(n))return;modals.
 const previews=new WeakMap();function preview(summary){const source=summary.querySelector('.cux-summary[data-px-sig],.px-preview');if(!source)return;const symbols=[...source.querySelectorAll('[data-px-chip]:not(button),.px-ticker')].map(plain).filter(Boolean),count=parseInt(text(summary.querySelector('.quick-count,.px-count')))||0;let r=previews.get(summary);if(!r){r={node:el('div','mx-preview'),sig:''};summary.append(r.node);previews.set(summary,r)}const sig=symbols.join('|')+count;if(r.sig===sig)return;r.sig=sig;r.node.replaceChildren();symbols.slice(0,3).forEach(t=>r.node.append(el('span','',t)));if(count>3)r.node.append(el('span','','+'+(count-3)+' mã'));if(!count)r.node.textContent='Chưa có mã phù hợp'}
 const observed=new WeakSet();s.io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.remove('mx-lazy');s.io.unobserve(e.target)}}),{rootMargin:'240px'});
 function scan(){if(session!==s)return;s.observer?.disconnect();safe(()=>{
-const active=document.querySelector('#tracker140Nav button.active'),key=active?.dataset.v2||active?.dataset.v||'screener';s.currentView=key;const label=({screener:'Screener',dashboard:'Dashboard',lab:'Research',watchlist:'Watchlist',overview:'Market Classic',settings:'Display',guide:'HDSD',infor:'Infor',backtest:'Backtest'})[key]||'Tracker';if(title.textContent!==label)title.textContent=label;nav.querySelectorAll('button[data-mx-view]').forEach(b=>{const is=b.dataset.mxView===key||(b.dataset.mxView==='more'&&!['screener','dashboard','lab','overview'].includes(key));if(b.classList.contains('active')!==is)b.classList.toggle('active',is);const current=is?'page':'false';if(b.getAttribute('aria-current')!==current)b.setAttribute('aria-current',current)});if(filterBtn.hidden!==(key!=='screener'))filterBtn.hidden=key!=='screener';const inputs=[...document.querySelectorAll('#filterConfigPanel .field input,#filterConfigPanel .field select')],changed=inputs.filter(i=>i.type==='checkbox'?i.checked!==i.defaultChecked:i.value!==(i.matches('select')?([...i.options].find(o=>o.defaultSelected)||i.options[0])?.value:i.defaultValue)).length;const conditions=document.querySelectorAll('#engineStageFilters input:checked').length;const fl='Bộ lọc'+(conditions?' · '+conditions+' điều kiện':'')+(changed?' · '+changed+' đã chỉnh':'');if(filterBtn.textContent!==fl)filterBtn.textContent=fl;const mt=[text(document.querySelector('.header-market .market-name'))||'VNINDEX',text(document.querySelector('.header-market .market-price')),text(document.querySelector('.header-market .market-up,.header-market .market-down,.header-market .t140-bad'))].filter(Boolean).join('  ');const previewState=document.querySelector('#uiPreviewSummary')?.dataset.state;const next=mt.includes('—')&&previewState==='demo'?'VNINDEX · DEMO':mt;if(market.textContent!==next)market.textContent=next;
+const active=document.querySelector('#tracker140Nav button.active'),key=active?.dataset.v2||active?.dataset.v||'screener';s.currentView=key;const label=({screener:'Sàng lọc',trading:'Trading',dashboard:'Thị trường',lab:'Chi tiết mã',watchlist:'Theo dõi',overview:'Thị trường',settings:'Cài đặt',guide:'Hướng dẫn',infor:'Thông tin phiên',backtest:'Backtest'})[key]||'Tracker';if(title.textContent!==label)title.textContent=label;nav.querySelectorAll('button[data-mx-view]').forEach(b=>{const is=b.dataset.mxView===key||(b.dataset.mxView==='more'&&!['screener','trading','dashboard','lab','overview','watchlist'].includes(key));if(b.classList.contains('active')!==is)b.classList.toggle('active',is);const current=is?'page':'false';if(b.getAttribute('aria-current')!==current)b.setAttribute('aria-current',current)});if(filterBtn.hidden!==(key!=='screener'))filterBtn.hidden=key!=='screener';const inputs=[...document.querySelectorAll('#filterConfigPanel .field input,#filterConfigPanel .field select')],changed=inputs.filter(i=>i.type==='checkbox'?i.checked!==i.defaultChecked:i.value!==(i.matches('select')?([...i.options].find(o=>o.defaultSelected)||i.options[0])?.value:i.defaultValue)).length;const conditions=document.querySelectorAll('#engineStageFilters input:checked').length;const fl='Bộ lọc'+(conditions?' · '+conditions+' điều kiện':'')+(changed?' · '+changed+' đã chỉnh':'');if(filterBtn.textContent!==fl)filterBtn.textContent=fl;const mt=[text(document.querySelector('.header-market .market-name'))||'VNINDEX',text(document.querySelector('.header-market .market-price')),text(document.querySelector('.header-market .market-up,.header-market .market-down,.header-market .t140-bad'))].filter(Boolean).join('  ');const previewState=document.querySelector('#uiPreviewSummary')?.dataset.state;const next=mt.includes('—')&&previewState==='demo'?'VNINDEX · DEMO':mt;if(market.textContent!==next)market.textContent=next;
 document.querySelectorAll('input[type=number]').forEach(n=>attr(n,'inputmode','decimal'));document.querySelectorAll('.field input,.field select').forEach(n=>{if(!n.getAttribute('aria-label')&&!n.labels?.length)attr(n,'aria-label',plain(n.closest('.field')?.querySelector('label'))||n.id)});document.querySelectorAll('#sidePipeline>details>summary').forEach(preview);
 document.querySelectorAll('.dx6-mobile-item[data-metric="RS Percentile"]').forEach(n=>{if(n.querySelector('.mx-bar'))return;const v=parseFloat(text(n).replace(/[^0-9.,]/g,'').replace(',','.'));if(!Number.isFinite(v))return;const bar=el('span','mx-bar'),fill=el('i');fill.style.width=Math.max(0,Math.min(100,v))+'%';bar.append(fill);n.append(bar)});
-document.querySelectorAll('.dx6-kpi-grid').forEach(dots);document.querySelectorAll('.dx6-tier[data-tier=analysis],.dx6-tier[data-tier=system]').forEach(secondary);document.querySelectorAll('#priceCanvas,#v2AdvCanvas').forEach(chart);document.querySelectorAll('#t140-watchlist table').forEach(watchCards);document.querySelectorAll('input[type=file]').forEach(file);modal(document.querySelector('#modalBackdrop .modal'));syncModalFocus();
-document.querySelectorAll('.dx6-module').forEach(n=>{if(!observed.has(n)&&!n.querySelector('canvas')){observed.add(n);cls(n,'mx-lazy');s.io.observe(n)}});results();
+document.querySelectorAll('.dx6-kpi-grid').forEach(dots);document.querySelectorAll('.dx6-tier[data-tier=analysis],.dx6-tier[data-tier=system]').forEach(secondary);document.querySelectorAll('#priceCanvas,#v2AdvCanvas').forEach(chart);document.querySelectorAll('input[type=file]').forEach(file);modal(document.querySelector('#modalBackdrop .modal'));syncModalFocus();
+document.querySelectorAll('.dx6-module').forEach(n=>{if(!observed.has(n)&&!n.querySelector('canvas')){observed.add(n);cls(n,'mx-lazy');s.io.observe(n)}});
 });// Tháo listener và bỏ tham chiếu của node đã bị app thay bằng bản render mới.
 for(let i=s.events.length-1;i>=0;i--){const off=s.events[i];if(off.node instanceof Node&&!off.node.isConnected){safe(off);s.events.splice(i,1)}}for(let i=s.undo.length-1;i>=0;i--){const undo=s.undo[i];if(undo.node&&!undo.node.isConnected){safe(undo);s.undo.splice(i,1)}}for(const n of s.attrs.keys())if(!n.isConnected)s.attrs.delete(n);for(const n of s.owned)if(!n.isConnected)s.owned.delete(n);TrackerViewRuntime.observe(s.observer,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','open']})}
 s.observer=new MutationObserver(()=>{clearTimeout(s.timer);s.timer=setTimeout(scan,120)});on(document,'input',()=>{clearTimeout(s.timer);s.timer=setTimeout(scan,120)});on(document,'change',()=>{clearTimeout(s.timer);s.timer=setTimeout(scan,120)});scan();
@@ -11329,7 +11581,7 @@ media.addEventListener('change',sync);if(document.readyState==='loading')documen
 if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
  const panel=document.createElement('section');panel.id='quantConfig';panel.className='panel';panel.style.cssText='padding:12px;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center';
  panel.innerHTML='<strong>Bản thử Quant (không phải web chính thức)</strong><label>Bộ tính <select id="quantProfile"><option value="trial">Quant thử nghiệm</option><option value="legacy">Công thức hiện tại</option></select></label><label>RS <select id="quantRsMode"><option value="absolute">Tương đối chuẩn</option><option value="risk-adjusted">Theo biến động</option></select></label><label>Điểm <select id="quantScoreMode"><option value="regime">Theo Regime</option><option value="static">Trọng số cố định</option></select></label><span id="quantProgress" role="status">Nhập CSV hoặc dùng demo để thử.</span>';
- (document.getElementById('uiPreviewSummary')||document.querySelector('.app>.grid'))?.before(panel);
+ (document.getElementById('compactQuantHost')||document.querySelector('.app'))?.append(panel);
  if(!window.TRACKER_UI_PORTABLE){
    panel.querySelector('strong').textContent='Bộ tính Tracker';
    $("quantProfile").options[0].textContent='Quant v2';
@@ -11361,11 +11613,18 @@ if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
 <script src="./shared/watchlist-alerts.js"></script>
 <script src="./shared/watchlist-alerts-ui.js"></script>
 <link rel="stylesheet" href="./shared/ui-preview-nav.css?v=20261210">
+<link rel="stylesheet" href="./shared/tracker-compact.css?v=1">
+<link rel="stylesheet" href="./shared/tracker-compact-market.css?v=2">
+<link rel="stylesheet" href="./shared/tracker-compact-lab.css?v=2">
+<link rel="stylesheet" href="./shared/tracker-trading.css?v=1">
+<script src="./shared/tracker-trading-engine.js?v=1" defer></script>
+<script src="./shared/tracker-trading-ui.js?v=1" defer></script>
+<script src="./shared/tracker-compact.js?v=1" defer></script>
 <link rel="stylesheet" href="./shared/ui-preview-fixes.css?v=20261210">
 <link rel="stylesheet" href="./shared/ui-preview-onboarding.css?v=20261210">
 <link rel="stylesheet" href="./shared/ui-preview-chart.css?v=20261210">
 <script src="./shared/ui-preview-fixes.js?v=20261210" defer></script>
-<script src="./shared/ui-preview-onboarding.js?v=20261210" defer></script>
+<script src="./shared/ui-preview-onboarding.js?v=20261210b" defer></script>
 <script>
 window.TrackerUIOpenCsv=function(){
   if(matchMedia('(max-width:768px)').matches&&window.TrackerUIOpenCsvMobile)return window.TrackerUIOpenCsvMobile();
