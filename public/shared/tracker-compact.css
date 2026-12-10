@@ -171,7 +171,7 @@ html body:not(#_):not(#__) #compactScreenerPanel #tabs .screener-extra-label {di
 html body:not(#_):not(#__) #screenerChartMeta {font-size:.78rem!important;color:var(--text)!important;margin:0!important;opacity:.8;line-height:1.4;}
 @media(min-width:1190px){
  #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) {
-   grid-template-columns:minmax(0,1fr) clamp(255px,23%,320px);
+   grid-template-columns:minmax(510px,1.1fr) minmax(285px,1fr);
  }
  #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) #resultTableWrap {grid-row:1;grid-column:1;}
  #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) #screenerQuickChart {grid-row:1;grid-column:2;position:sticky;top:calc(var(--header-height,64px) + 12px);}
@@ -206,11 +206,6 @@ html body:not(#_):not(#__) .screener-session-card h2 {
 .screener-session-grid dd {margin:1px 0 0;font-size:.85rem;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
 .screener-session-average {grid-column:1/-1;display:flex;gap:8px;justify-content:space-between;align-items:baseline;}
 .screener-session-average dd {text-align:end;}
-@media(min-width:1190px) {
- #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) {
-   grid-template-columns:minmax(0,1fr) clamp(264px,25%,358px);
- }
-}
 @media(min-width:769px) {
  html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tbody td {
   height:34px!important;padding:1px 7px!important;font-size:.82rem!important;line-height:1.2!important;
@@ -219,4 +214,24 @@ html body:not(#_):not(#__) .screener-session-card h2 {
   height:27px!important;min-height:26px!important;max-height:28px!important;
  }
  html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap th {height:30px!important;padding:2px 7px!important;}
+}
+
+/* Keep each table column proportional to its content; spend the saved width on the chart. */
+@media(min-width:1190px){
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap table {
+   table-layout:fixed!important;
+ }
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=ticker] {width:9%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=close] {width:14%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=avgValue20B] {width:16%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=setupSummary] {width:27%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=trackerGrade] {width:9%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=riskPct] {width:13%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th:last-child {width:12%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap td .pill {overflow-wrap:anywhere;}
+ #screenerWorkspace:not(.screener-wide-columns) #screenerQuickChart {padding-inline:12px;container-type:inline-size;}
+ #screenerWorkspace:not(.screener-wide-columns) #screenerChartPlot svg {height:auto;max-height:290px;}
+}
+@container (min-width:505px) {
+ .screener-session-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 10px;}
 }

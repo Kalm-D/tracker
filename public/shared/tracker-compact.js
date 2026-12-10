@@ -17,7 +17,12 @@
   let columns=new Set(Array.isArray(preferred)?preferred.filter(x=>Number.isInteger(x)&&x>=0&&x<columnNames.length):defaults);
   for(const i of fixed)columns.add(i);
   function applyColumns(){const table=$('resultTableWrap')?.querySelector('table');if(!table)return;
-    const workspace=$('screenerWorkspace');if(workspace)workspace.classList.toggle('screener-wide-columns',columns.size>8);syncQuickChart();
+    const workspace=$('screenerWorkspace');
+    if(workspace){
+      workspace.classList.toggle('screener-wide-columns',columns.size>8);
+      workspace.classList.toggle('screener-default-columns',columns.size===defaults.size&&[...defaults].every(i=>columns.has(i)));
+    }
+    syncQuickChart();
     for(const row of table.rows)for(let i=0;i<row.cells.length;i++)row.cells[i].classList.toggle('compact-column-hidden',!columns.has(i));
   }
   function updateColumns(){applyColumns();if(!window.TRACKER_UI_PORTABLE)try{localStorage.setItem(savedColumnsKey,JSON.stringify([...columns]))}catch{}}

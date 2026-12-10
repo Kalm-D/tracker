@@ -9,7 +9,7 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
   try{
-    for(const [width,height,theme] of [[1834,766,'soft'],[1280,800,'dark'],[768,850,'soft'],[390,844,'soft']]){
+    for(const [width,height,theme] of [[1834,766,'soft'],[1280,800,'dark'],[1190,790,'soft'],[768,850,'soft'],[390,844,'soft']]){
       const page=await browser.newPage({viewport:{width,height}}),errors=[];
       page.on('pageerror',e=>errors.push(e.message));
       await page.addInitScript(mode => localStorage.setItem('tracker140_theme',JSON.stringify(mode)),theme);
@@ -50,9 +50,20 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       assert.equal(await chart.locator('[data-screener-quote=avgMatchedPriceVnd]').innerText(),'Chưa có dữ liệu');
       const workspace=await page.locator('#screenerWorkspace').evaluate(w=>{
         const c=w.querySelector('#screenerQuickChart').getBoundingClientRect(),t=w.querySelector('#resultTableWrap').getBoundingClientRect();
-        return {left:c.left,right:t.right,top:c.top,tableTop:t.top};
+        const svg=w.querySelector('#screenerChartPlot svg').getBoundingClientRect();
+        const table=w.querySelector('#resultTableWrap');
+        const head=table.querySelector('th[data-sort=ticker]').getBoundingClientRect();
+        return {left:c.left,right:t.right,top:c.top,tableTop:t.top,chartWidth:c.width,tableWidth:t.width,
+          total:w.clientWidth,graphHeight:svg.height,graphWidth:svg.width,tickerColumn:head.width,tableOverflow:table.scrollWidth-table.clientWidth};
       });
-      if(wide){assert.ok(workspace.left>=workspace.right);assert.ok(Math.abs(workspace.top-workspace.tableTop)<40);}
+      if(wide){
+        assert.ok(workspace.left>=workspace.right);assert.ok(Math.abs(workspace.top-workspace.tableTop)<40);
+        assert.ok(workspace.chartWidth/workspace.total>=.40&&workspace.chartWidth/workspace.total<=.52,JSON.stringify(workspace));
+        assert.ok(workspace.tickerColumn/workspace.tableWidth<=.12,JSON.stringify(workspace));
+        assert.ok(workspace.tableOverflow<=2,JSON.stringify(workspace));
+        assert.ok(workspace.graphWidth>=workspace.chartWidth-35,JSON.stringify(workspace));
+        if(width===1834)assert.ok(workspace.graphHeight>=220,JSON.stringify(workspace));
+      }
       else {assert.ok(workspace.top<workspace.tableTop);await chart.locator('summary').click();}
 
       assert.equal(await page.locator('#resultTableWrap .th-info').count(),0);
@@ -68,17 +79,19 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       assert.ok(geo.rounded.every(x=>x===0),JSON.stringify(geo));
       assert.ok(geo.left>=geo.priceLeft-1&&geo.right<=geo.priceRight+1,JSON.stringify(geo));
       assert.ok(geo.wide<=geo.viewport+1,JSON.stringify(geo));
-      if(width>768)assert.ok(geo.height<=36,JSON.stringify(geo));
-      if(shots)await page.screenshot({path:path.join(shots,'table-'+width+'.png')});
+      if(width>768)assert.ok(geo.height<=(width>=1600?36:43),JSON.stringify(geo));
+      if(shots){await page.locator('#toast').waitFor({state:'hidden'});await page.screenshot({path:path.join(shots,'table-'+width+'.png')});}
       await page.locator('.screener-help summary').press('Enter');
       await page.locator('.screener-help[open] dl').waitFor();
       await page.locator('.compact-columns summary').click();
       await page.locator('.screener-help:not([open])').waitFor();
       await page.getByRole('button',{name:'Đầy đủ cột',exact:true}).click();
       assert.equal(await child.locator('td:visible').count(),23);
+      assert.equal(await page.locator('#screenerWorkspace').evaluate(n=>n.classList.contains('screener-default-columns')),false);
       assert.equal(await page.locator('#screenerWorkspace').evaluate(n=>n.classList.contains('screener-wide-columns')),true);
       assert.equal(await chart.evaluate(n=>n.open),false);
       await page.getByRole('button',{name:'Cột mặc định',exact:true}).click();
+      assert.equal(await page.locator('#screenerWorkspace').evaluate(n=>n.classList.contains('screener-default-columns')),true);
       assert.equal(await child.locator('td:visible').count(),7);
       await page.locator('.compact-columns summary').click();
       const watch=child.getByRole('button',{name:'Lưu',exact:true});
