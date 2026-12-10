@@ -1,0 +1,106 @@
+/* Keep semantic hiding authoritative over legacy theme/layout display rules. */
+html body:not(#_):not(#__) :is([id], .app, .topbar, .actions, .btn, button)[hidden]:not([hidden="until-found"]),
+html body:not(#_):not(#__) #tracker140Nav button[hidden],
+html body:not(#_):not(#__) [hidden]:not([hidden="until-found"]) {
+  display: none !important;
+}
+
+/* These are viewport-level siblings of the app, not panes inside the sidebar. */
+:root {
+  --preview-notification-layer: 180;
+  --preview-dialog-layer: 210;
+}
+
+body.preview-dialog-open {
+  overflow: hidden;
+}
+
+body:not(#_):not(#__) :is(#playbookBackdrop, #guideBackdrop, #modalBackdrop) {
+  z-index: var(--preview-dialog-layer) !important;
+}
+
+body:not(#_):not(#__) #v2NotifyPanel {
+  z-index: var(--preview-notification-layer);
+  box-sizing: border-box;
+  overscroll-behavior: contain;
+  isolation: isolate;
+}
+
+body:not(#_):not(#__):not(.mx-active) #v2NotifyPanel {
+  top: calc(var(--header-height, 64px) + 8px);
+  inset-inline-end: 16px;
+  width: min(410px, calc(100vw - 32px));
+  max-height: calc(100dvh - var(--header-height, 64px) - 24px);
+}
+
+#v2NotifyPanel .v2-notify-empty {
+  display: block;
+  padding-block: 16px;
+  line-height: 1.5;
+}
+
+#v2NotifyPanel #v2NotifyCloseBtn {
+  width: 44px;
+  height: 44px;
+}
+
+body:not(#_):not(#__) .v2-guide-nav {
+  position: sticky;
+  top: calc(var(--header-height, 70px) + 12px);
+  max-height: calc(100dvh - var(--header-height, 70px) - 24px);
+}
+
+.v2-guide-nav .guide-links,
+.v2-guide-body {
+  min-width: 0;
+}
+
+body:not(#_):not(#__) .v2-guide-nav .guide-links a {
+  padding-inline: 10px;
+  overflow-wrap: anywhere;
+  border-inline-start: 2px solid transparent;
+}
+
+body:not(#_):not(#__) .v2-guide-nav .guide-links a[aria-current="location"] {
+  border-inline-start-color: currentColor;
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+body:not(#_):not(#__) :is(.cux-trigger, .px-block-toggle, .v2-guide-nav a):focus-visible {
+  outline: 2px solid var(--accent-label, currentColor);
+  outline-offset: 2px;
+}
+
+body:not(#_):not(#__) :is(.cux-trigger, .px-block-toggle) {
+  align-items: center;
+  text-align: start;
+}
+
+body:not(#_):not(#__) .cux-trigger > svg {
+  flex: none;
+  align-self: center;
+}
+
+body:not(#_):not(#__) .guide-section {
+  scroll-margin-top: calc(var(--header-height, 70px) + 16px);
+}
+
+@media (max-width: 1050px) {
+  body:not(#_):not(#__) .v2-guide-nav {
+    position: static;
+    max-height: none;
+  }
+  body:not(#_):not(#__) .v2-guide-nav .guide-links {
+    width: 100%;
+  }
+}
+
+body:not(#_):not(#__).mx-active #previewMobileNotify {
+  position: relative;
+  flex: 0 0 44px;
+}
+
+#previewMobileNotify .v2-badge {
+  inset-inline-end: 0;
+}

@@ -36,7 +36,8 @@
         const m=result.meta;
         if(!['KBS','DNSE'].includes(provider)||m.snapshotId!=='sha256:'+entry.id||m.asOf!==entry.tradingDate||m.snapshotKind!=='EOD'||m.isDemo!==false||m.validation?.invalidRows||m.sourceProviders?.length!==1||m.sourceProviders[0]!==provider)throw Error('Snapshot không khớp manifest hoặc nguồn công bố.');
         const current=bridge.getState().dataMeta;
-        if(current?.asOf&&m.asOf<current.asOf)throw Error('Snapshot lùi phiên; giữ bản đang dùng.');
+        // Ngày giả lập không được chặn phiên thực gần nhất khi Owner đăng nhập.
+        if(current?.isDemo!==true&&current?.asOf&&m.asOf<current.asOf)throw Error('Snapshot lùi phiên; giữ bản đang dùng.');
         const refreshError=!!m.refreshError||publicationRun?.status==='FAILED';
         const q=quality.assess({...m,refreshError},now());
         if(q.status==='INVALID'||q.status==='MISSING'||q.reasonCodes.includes('SESSION_NOT_CLOSED'))throw Error('Phiên snapshot không hợp lệ hoặc chưa đóng.');

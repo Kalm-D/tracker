@@ -1,0 +1,27 @@
+/* Layout only. Keep existing data readers and account boundaries. */
+@media (min-width:769px) {
+  body:not(#_):not(#__) .tracker-header-slot {
+    position:sticky!important;top:0!important;z-index:var(--z-sticky-header,85)!important;
+  }
+  body:not(#_):not(#__) .tracker-header-slot > .topbar {
+    visibility:visible!important;opacity:1!important;transform:none!important;pointer-events:auto!important;
+  }
+  body:not(#_):not(#__) #trackerPreviewCsv {display:flex!important}
+}
+@media (max-width:768px) {
+  body:not(#_) #trackerPreviewCsv {display:none!important}
+}
+body.ui-preview-csv-open #dataCenterPanel {display:block!important;scroll-margin-top:calc(var(--header-height,64px) + 22px);}
+#dataCenterPanel .slot-head {position:relative;flex-wrap:wrap}
+body:not(#_):not(#__) #dataCenterPanel .slot-head input[type=file] {
+  position:absolute!important;display:block!important;opacity:0!important;
+  width:1px!important;height:1px!important;padding:0!important;margin:0!important;pointer-events:none!important;
+}
+#dataCenterPanel .slot-head:focus-within .ui-preview-csv-label {outline:2px solid currentColor;outline-offset:3px;}
+#dataCenterPanel .ui-preview-csv-label {min-height:44px;display:inline-flex;align-items:center;cursor:pointer;}
+#dataCenterPanel:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
+#trackerPreviewCsv::before {mask:none!important;background:none!important;content:'⇧'!important;text-align:center;}
+.ui-preview-market-actions {display:flex;justify-content:flex-end;margin:0 0 10px;}
+.ui-preview-market-actions .btn {min-height:44px}
+@media (min-width:769px) { body:not(#_) #uiPreviewSummary {top:calc(var(--header-height,64px) + 6px);z-index:20;} }
+@media (max-width:768px) { body.mx-active #uiPreviewSummary {top:calc(100px + env(safe-area-inset-top));} }
