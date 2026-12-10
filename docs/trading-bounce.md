@@ -20,3 +20,23 @@ ticker,exchange,date,open,high,low,close,volume,value_matched_vnd,floor_price_vn
 - **Đã xác nhận**: có nến xác nhận và vượt các điều kiện thanh khoản, dữ liệu, biên hồi TP1 tối thiểu 6%, R:R tối thiểu 1,5. Phần trăm và R:R tính từ mép trên vùng mua, trước phí/thuế/trượt giá.
 - Không suy ra giá tham chiếu, giá sàn hay thanh khoản thực từ OHLCV. Không cam kết khớp tại mức dừng lỗ. `TP2` để trống nếu không có mục tiêu hợp lệ phía trên TP1.
 - Chọn ngưỡng GTGD TB20 trong tab Trading; mặc định là 10 tỷ VND, tính 20 phiên gồm phiên đang xem.
+
+## Bổ sung GTGD lô chẵn, không thay nến
+
+Nếu đã có nến trong Tracker nhưng chưa có GTGD, dùng **Trading → Bổ sung GTGD khớp lệnh**. Tệp bổ sung chỉ nằm trong bộ nhớ của tab, không được tải lên server, lưu vào tài khoản hay ghi vào snapshot. Xác nhận nguồn có quyền dùng, rồi chọn CSV UTF-8:
+
+```csv
+ticker,exchange,date,value_matched_vnd,matched_volume
+```
+
+Dữ liệu phải là khớp lô chẵn, không phải thỏa thuận. Mỗi mã cần đủ 20 dòng cùng ngày/sàn khớp với 20 nến đang xét; giá khớp bình quân phải nằm trong biên nến và khối lượng lô chẵn không vượt khối lượng nến. Nếu nguồn và nến khác cách điều chỉnh hoặc không đối chiếu được, Tracker để trống thay vì sửa đơn vị theo phỏng đoán. Nếu nến đã có GTGD thực cho đủ 20 phiên, Tracker giữ nguyên nguồn ấy. File không chứa dữ liệu dư mua/bán, không thể dùng để nâng mã thiếu sổ lệnh lên “Đã xác nhận”.
+
+### Lấy thử từ DNSE (chạy cục bộ, có quyền Market Data)
+
+`tracker-tools/dnse_matched_turnover.py` là công cụ đọc thử có giới hạn, **không** phải lịch chạy tự động. Chỉ chạy với khóa cá nhân đã được cấp quyền Volume Profile và sau khi kiểm tra hạn mức/chi phí. Khóa chỉ đặt trong biến môi trường cục bộ `DNSE_API_KEY` và `DNSE_API_SECRET`, không nhập vào Tracker, không gửi qua chat hay đính kèm tệp. Không dùng quyền đặt lệnh.
+
+1. Trong **Trading → Bổ sung GTGD khớp lệnh**, nhập mã và bấm **Tải danh sách 20 phiên**. Dùng tệp này làm `sessions.csv` (ba cột `ticker,exchange,date`).
+2. Chạy `python tracker-tools/dnse_matched_turnover.py --sessions sessions.csv --output gtgd-lot-chan.csv`.
+3. Kiểm tra kết quả đối chiếu của một vài phiên trước khi mở rộng. Nếu tài khoản chưa có quyền, lỗi chữ ký/đơn vị hoặc quá hạn mức, dừng lại; không thay bằng dữ liệu ước tính.
+
+Công cụ lấy một hồ sơ bước giá lô chẵn trên mỗi mã/phiên, tính tổng `giá khớp VND × số cổ phiếu tại từng mức giá` và kiểm tra tổng khối lượng mua/bán/chưa rõ bên chủ động. API tham chiếu: [DNSE Volume Profile](https://developers.dnse.com.vn/docs/dnse/get-volume-profile/). Công cụ chưa được thử bằng khóa thật và không có khả năng xác minh rằng tài khoản hiện tại đã được cấp quyền endpoint này.
