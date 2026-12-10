@@ -58,3 +58,211 @@ html body:not(#_):not(#__) #compactEvidenceHost {min-width:0}
  html body:not(#_):not(#__) #resultTableWrap tbody>tr td[data-label="Grade"]::before {content:"Hạng"}
  html body:not(#_):not(#__) #resultTableWrap tbody>tr td[data-label="Risk"]::before {content:"Rủi ro"}
 }
+
+/* Classic screener: one flat row per stock, not a card for every cell. */
+.screener-head-controls {display:flex;flex-wrap:wrap;gap:4px 12px;min-width:0;align-items:center}
+.screener-head-controls>details {position:relative}
+.screener-head-controls>details>summary {cursor:pointer;font-size:.875rem;font-weight:650;padding:.65rem;white-space:nowrap}
+.screener-head-controls>details[open]>summary {text-decoration:underline;text-underline-offset:3px}
+.screener-help dl {margin:0;padding:10px 13px;border:1px solid var(--line,var(--border));border-radius:10px;background:var(--surface);color:var(--text)}
+.screener-help dl>div {padding:5px 0}
+.screener-help dt {font-weight:700}
+.screener-help dd {margin:2px 0;font-size:.88rem}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap {margin-top:8px;--screener-divider:var(--line,var(--border,#53606f));}
+html body:not(#_):not(#__) #compactScreenerPanel :is(.th-info,.th-cell-info) {display:none!important}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap table {border-spacing:0!important}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap :is(tbody,tbody tr,td) {
+  background:transparent!important;background-image:none!important;box-shadow:none!important;
+}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap :is(th,td) {
+  border:0!important;border-radius:0!important;box-shadow:none!important;padding:4px 12px!important;
+  height:auto!important;min-height:0!important;font-variant-numeric:tabular-nums;vertical-align:middle!important;
+}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tr .compact-ticker {
+  background:transparent!important;border:0!important;border-radius:5px!important;box-shadow:none!important;
+  color:inherit!important;min-width:0!important;min-height:34px!important;
+  padding:4px 3px!important;font-size:inherit!important;text-decoration:none;
+}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap .compact-ticker:hover {text-decoration:underline;text-underline-offset:3px}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap [data-watch] {
+  min-height:32px!important;padding:2px 8px!important;margin:0!important;min-width:0!important;height:auto!important;font-size:.84rem!important
+}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap td .pill {
+  padding:2px 6px!important;min-height:0!important;line-height:1.35!important;font-size:.82rem!important;max-width:100%;
+}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap .stock-main {position:static!important}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap td.actions-cell {position:static!important;align-content:center;}
+@media(min-width:769px) {
+ .screener-help dl {position:absolute;z-index:20;inset-inline-end:0;width:min(340px,75vw);box-sizing:border-box}
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap th {
+   text-align:start!important;height:39px!important;white-space:nowrap;letter-spacing:.025em;
+   background:var(--thead,var(--surface))!important;border-bottom:1px solid var(--screener-divider)!important;
+ }
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap td {
+   text-align:start!important;height:46px!important;white-space:nowrap;border-bottom:1px solid var(--screener-divider)!important
+ }
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap :is(th[data-sort=close],th[data-sort=avgValue20B],th[data-sort=riskPct],td[data-label="Giá"],td[data-label="GTGD TB20"],td[data-label="Risk"]) {
+   text-align:end!important;
+ }
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tbody tr:nth-child(even) > td {background:color-mix(in srgb,var(--text) 3%,transparent)!important}
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tbody tr:is(:hover,:focus-within)>td {background:var(--accent-soft,transparent)!important}
+}
+@media(max-width:768px) {
+ .screener-head-controls {width:100%}
+ .screener-head-controls .compact-columns {width:auto;}
+ .screener-help dl {width:min(320px,calc(100vw - 56px));box-sizing:border-box}
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tbody>tr {border:1px solid var(--screener-divider)!important;border-radius:10px!important;padding:3px 6px!important;gap:0!important}
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tbody>tr td {padding:4px 7px!important}
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tbody>tr td::before {font-size:.74rem;margin-bottom:1px}
+}
+/* Duplicate mode controls live only in the advanced panels, not above results. */
+html body:not(#_):not(#__) .app>.grid>main>.cux-tools-slot {display:none!important;}
+html body:not(#_):not(#__) #compactScreenerPanel #tabs {
+  display:flex!important;gap:6px;align-items:center;min-width:0;flex-wrap:wrap;
+}
+.screener-extra-label {font-size:.84rem;font-weight:600;}
+#screenerExtraFilter {max-width:100%;min-height:38px;padding:5px 8px;border:1px solid var(--line,var(--border));border-radius:8px;background:var(--surface);color:var(--text);}
+@media(max-width:768px){
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tbody>tr {grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(64px,.72fr)!important;}
+ #compactScreenerPanel #resultTableWrap td {order:12}
+ #compactScreenerPanel #resultTableWrap td.stock-main {order:1}
+ #compactScreenerPanel #resultTableWrap td[data-label="Giá"] {order:2}
+ #compactScreenerPanel #resultTableWrap td.actions-cell {order:3}
+ #compactScreenerPanel #resultTableWrap td[data-label="Setup"] {order:4;grid-column:span 2;}
+ #compactScreenerPanel #resultTableWrap td[data-label="Grade"] {order:5}
+ #compactScreenerPanel #resultTableWrap td[data-label="GTGD TB20"] {order:6;grid-column:span 2;}
+ #compactScreenerPanel #resultTableWrap td[data-label="Risk"] {order:7}
+}
+
+/* Tighten the daily screener and use the right rail for a single price chart. */
+html body:not(#_):not(#__) #compactScreenerPanel > .panel-head {padding:10px 14px!important;min-height:0!important;gap:6px!important}
+html body:not(#_):not(#__) #compactScreenerPanel > .panel-body {padding:10px 14px 12px!important}
+html body:not(#_):not(#__) #compactScreenerPanel :is(.compact-columns,.screener-help)>summary {padding:6px 8px!important;min-height:32px;box-sizing:border-box}
+html body:not(#_):not(#__) #compactScreenerPanel .screener-head-controls {display:flex!important;gap:4px 10px;}
+#compactScreenerPanel .screener-head-controls>details {width:auto!important;}
+#compactScreenerPanel .screener-controls {display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;}
+html body:not(#_):not(#__) #compactScreenerPanel :is(#compactModes,#resultControls) {
+  margin:0!important;padding:0!important;min-height:0!important;gap:5px!important;justify-content:flex-start!important;
+}
+html body:not(#_):not(#__) #compactScreenerPanel #resultControls:not(.is-hidden) {display:flex!important;flex:1 1 auto;flex-wrap:wrap;align-items:center;}
+html body:not(#_):not(#__) #compactScreenerPanel #resultControls.is-hidden {display:none!important;}
+html body:not(#_):not(#__) #compactScreenerPanel .screener-controls :is(button,select,input) {
+  min-height:33px!important;height:33px!important;padding:4px 9px!important;font-size:.84rem!important;
+}
+html body:not(#_):not(#__) #compactScreenerPanel #resultControls>.search {width:auto!important;min-width:135px;max-width:210px;flex:1 1 145px;}
+html body:not(#_):not(#__) #compactScreenerPanel #selectedStageSummary {flex:1 0 100%;}
+html body:not(#_):not(#__) #compactScreenerPanel #selectedStageSummary:empty {display:none!important;}
+html body:not(#_):not(#__) #compactScreenerPanel #tabs {width:auto!important;}
+html body:not(#_):not(#__) #compactScreenerPanel #tabs .screener-extra-label {display:none!important;}
+#screenerWorkspace {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;margin-top:9px;}
+#screenerWorkspace #resultTableWrap {margin-top:0!important;min-width:0;}
+#screenerQuickChart {
+  margin:0;min-width:0;align-self:start;border:1px solid var(--line,var(--border,#67748b));border-radius:10px;
+  background:var(--surface);color:var(--text);padding:0 10px;
+}
+#screenerQuickChart>summary {font-size:.87rem;font-weight:700;cursor:pointer;min-height:34px;box-sizing:border-box;padding:7px 1px;}
+.screener-quick-body {display:grid;gap:5px;padding-bottom:8px;min-width:0;}
+#screenerChartSelect {font-size:.83rem;background:var(--surface);color:var(--text);border:1px solid var(--line,var(--border));border-radius:7px;min-height:30px;width:max-content;max-width:100%;padding:3px 7px;}
+#screenerChartPlot {color:var(--accent-label,var(--accent,currentColor));min-width:0;}
+#screenerChartPlot svg {width:100%;display:block;max-height:156px;}
+#screenerChartPlot :is(.screener-spark-line,.screener-spark-marker) {color:inherit}
+#screenerChartPlot .screener-spark-baseline {opacity:.25;}
+#screenerChartPlot svg text {font-size:11px;fill:var(--text);opacity:.78;}
+html body:not(#_):not(#__) #screenerChartMeta {font-size:.78rem!important;color:var(--text)!important;margin:0!important;opacity:.8;line-height:1.4;}
+@media(min-width:1190px){
+ #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) {
+   grid-template-columns:minmax(510px,1.1fr) minmax(285px,1fr);
+ }
+ #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) #resultTableWrap {grid-row:1;grid-column:1;}
+ #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) #screenerQuickChart {grid-row:1;grid-column:2;position:sticky;top:calc(var(--header-height,64px) + 12px);}
+}
+@media(min-width:769px){
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tbody td {height:39px!important;padding:2px 9px!important;}
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap th {height:33px!important;padding:2px 9px!important;}
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tr .compact-ticker {min-height:28px!important;}
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap [data-watch] {min-height:28px!important;}
+}
+@media(max-width:768px){
+ html body:not(#_):not(#__) #compactScreenerPanel .screener-head-controls {width:auto!important;flex-direction:row!important;}
+ #screenerChartPlot svg {max-height:136px;}
+ html body:not(#_):not(#__) #compactScreenerPanel > .panel-body {padding-inline:9px!important;}
+}
+@media(min-width:769px){
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap :is(.compact-ticker,[data-watch]) {
+   height:30px!important;min-height:28px!important;max-height:32px!important;box-sizing:border-box!important;
+ }
+}
+
+/* Same session as the last plotted candle; keep the quote beneath the graph. */
+.screener-session-card {
+  border-top:1px solid var(--line,var(--border,#67748b));margin-top:4px;padding-top:8px;min-width:0;
+}
+html body:not(#_):not(#__) .screener-session-card h2 {
+  font-size:.86rem!important;line-height:1.2!important;margin:0 0 5px!important;font-weight:700!important;
+}
+.screener-session-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 9px;margin:0;}
+.screener-session-grid>div {min-width:0;padding:3px 4px;}
+.screener-session-grid dt {font-size:.73rem;color:var(--text);opacity:.8;}
+.screener-session-grid dd {margin:1px 0 0;font-size:.85rem;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.screener-session-average {grid-column:1/-1;display:flex;gap:8px;justify-content:space-between;align-items:baseline;}
+.screener-session-average dd {text-align:end;}
+@media(min-width:769px) {
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tbody td {
+  height:34px!important;padding:1px 7px!important;font-size:.82rem!important;line-height:1.2!important;
+ }
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap :is(.compact-ticker,[data-watch]) {
+  height:27px!important;min-height:26px!important;max-height:28px!important;
+ }
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap th {height:30px!important;padding:2px 7px!important;}
+}
+
+/* Keep each table column proportional to its content; spend the saved width on the chart. */
+@media(min-width:1190px){
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap table {
+   table-layout:fixed!important;
+ }
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=ticker] {width:9%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=close] {width:14%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=avgValue20B] {width:16%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=setupSummary] {width:27%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=trackerGrade] {width:9%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=riskPct] {width:13%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th:last-child {width:12%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap td .pill {overflow-wrap:anywhere;}
+ #screenerWorkspace:not(.screener-wide-columns) #screenerQuickChart {padding-inline:12px;container-type:inline-size;}
+ #screenerWorkspace:not(.screener-wide-columns) #screenerChartPlot svg {height:auto;max-height:290px;}
+}
+@container (min-width:505px) {
+ .screener-session-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 10px;}
+}
+
+/* Interactive day candles in the same Screener rail; retain SVG only as fallback. */
+#screenerChartPlot .screener-candle-stage {height:clamp(280px,25vw,340px);width:100%;min-width:0;}
+#screenerChartPlot :is(.screener-candle-toolbar,.screener-candle-controls) {display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:3px 0 6px;}
+#screenerChartPlot :is(.screener-candle-toolbar,.screener-candle-controls) button {min-height:30px!important;padding:4px 8px!important;font-size:.77rem!important;}
+#screenerChartPlot button[aria-pressed=true] {border-color:var(--accent-label,currentColor);background:var(--accent-soft,transparent);}
+#screenerChartPlot .screener-candle-toolbar svg,#screenerChartPlot .screener-candle-controls svg {width:auto;max-height:20px;display:inline-block}
+#screenerChartPlot :is(.screener-candle-meta,.screener-candle-hint,.screener-candle-credit) {font-size:.75rem;color:var(--text);opacity:.8;margin:4px 0;}
+.screener-session-heading {display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;}
+.screener-session-heading>div {display:flex;align-items:baseline;gap:6px;}
+html body:not(#_):not(#__) .screener-session-heading p {font-size:.74rem!important;color:var(--text)!important;opacity:.8;margin:0!important;}
+@media(max-width:768px){#screenerChartPlot .screener-candle-stage {height:270px;}}
+
+#screenerChartPlot .screener-candle-footer {display:flex;gap:4px 10px;align-items:center;flex-wrap:wrap;margin-top:5px;font-size:.73rem;color:var(--text);}
+#screenerChartPlot .screener-candle-footer a {margin-inline-start:auto;color:var(--accent-label,var(--accent,currentColor));}
+#screenerChartPlot .screener-candle-stage:focus-visible {outline:2px solid var(--accent-label,currentColor);outline-offset:2px;}
+
+html body:not(#_):not(#__) #screenerChartPlot .screener-candle-toolbar button {
+  min-height:31px!important;height:31px!important;padding:4px 8px!important;border:1px solid var(--line,var(--border))!important;
+  border-radius:7px!important;box-shadow:none!important;
+}
+html body:not(#_):not(#__) #screenerChartPlot .screener-candle-toolbar button[aria-pressed=true] {border-color:var(--accent-label,currentColor)!important;}
+html body:not(#_):not(#__) #screenerChartPlot .screener-candle-stage {overflow:hidden;border-radius:7px;}
+#screenerWorkspace #resultTableWrap {align-self:start;}
+#screenerChartPlot [data-overlay=ma20] {--screener-indicator:#64b9ff;}
+#screenerChartPlot [data-overlay=ma50] {--screener-indicator:#f5b66a;}
+#screenerChartPlot [data-overlay=bb] {--screener-indicator:#c4a2ec;}
+body.t140-soft-theme #screenerChartPlot [data-overlay=ma20] {--screener-indicator:#125eab;}
+body.t140-soft-theme #screenerChartPlot [data-overlay=ma50] {--screener-indicator:#a95d08;}
+body.t140-soft-theme #screenerChartPlot [data-overlay=bb] {--screener-indicator:#8558b0;}
+html body:not(#_):not(#__) #screenerChartPlot .screener-candle-toolbar [data-overlay][aria-pressed=true] {border-inline-start:3px solid var(--screener-indicator)!important;}

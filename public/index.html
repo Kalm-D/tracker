@@ -6240,32 +6240,63 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
           </div>
         </section>
 
-        <section class="panel">
+        <section class="panel" id="compactScreenerPanel" data-compact-native>
           <div class="panel-head">
             <div>
               <h1 class="panel-title">Sàng lọc cổ phiếu</h1>
               <p class="compact-result-count" id="compactResultCount" aria-live="polite"></p>
             </div>
-            <details class="compact-columns"><summary>Chọn cột</summary><div id="compactColumnOptions"></div></details>
+            <div class="screener-head-controls">
+              <details class="screener-help"><summary>Cách đọc bảng</summary>
+                <dl><div><dt>Giá</dt><dd>Giá đóng cửa của phiên dữ liệu, không phải giá realtime.</dd></div>
+                <div><dt>GTGD TB20</dt><dd>Giá trị giao dịch bình quân 20 phiên, đơn vị tỷ đồng.</dd></div>
+                <div><dt>Tín hiệu</dt><dd>Mẫu hình Tracker nhận diện, không phải lệnh giao dịch.</dd></div>
+                <div><dt>Hạng</dt><dd>Xếp loại theo điểm Tracker, không phải xác suất thắng.</dd></div>
+                <div><dt>Rủi ro</dt><dd>Khoảng cách tới mức cắt lỗ tham chiếu. Mức này không bảo đảm khớp.</dd></div></dl>
+              </details>
+              <details class="compact-columns"><summary>Chọn cột</summary><div id="compactColumnOptions"></div></details>
+            </div>
           </div>
           <div class="panel-body">
             <div id="resultHint" class="result-hint">Chờ dữ liệu hợp lệ để sàng lọc.</div>
-            <div id="compactModes" class="compact-toolbar" role="group" aria-label="Chế độ sàng lọc">
+            <div class="screener-controls">
+              <div id="compactModes" class="compact-toolbar" role="group" aria-label="Chế độ sàng lọc">
               <button type="button" class="btn small" data-compact-mode="all" aria-pressed="true">Tất cả</button>
               <button type="button" class="btn small" data-compact-mode="topRanked" aria-pressed="false">Mã mạnh (A/A+)</button>
               <button type="button" class="btn small" data-compact-mode="breakout" aria-pressed="false">Vượt nền</button>
               <button type="button" class="btn small" data-compact-mode="watchlist" aria-pressed="false">Đã lưu</button>
               <button type="button" class="btn small" data-compact-mode="evidence" aria-pressed="false">Xếp hạng mẫu hình</button>
+              </div>
+              <div id="resultControls" class="toolbar is-hidden">
+                <div id="tabs" class="tabs"></div>
+                <div class="search"><input id="searchInput" placeholder="Lọc theo ngành…" aria-label="Lọc theo ngành" /></div>
+                <button id="exportBtn" class="btn small" type="button">Xuất CSV</button>
+              </div>
             </div>
             <div id="compactEvidenceHost" hidden></div>
-
-            <div id="resultControls" class="toolbar is-hidden">
-              <div id="tabs" class="tabs"></div>
-              <div class="search"><input id="searchInput" placeholder="Lọc theo ngành…" aria-label="Lọc theo ngành" /></div>
-              <button id="exportBtn" class="btn small" type="button">Xuất CSV kết quả</button>
-            </div>
-
-            <div id="resultTableWrap" class="table-wrap is-hidden">
+            <div id="screenerWorkspace" hidden>
+              <details id="screenerQuickChart" hidden>
+                <summary>Biểu đồ giá</summary>
+                <div class="screener-quick-body">
+                  <select id="screenerChartSelect" aria-label="Chọn mã để xem biểu đồ"></select>
+                  <div id="screenerChartPlot"></div>
+                  <p id="screenerChartMeta"></p>
+                  <section class="screener-session-card" aria-label="Giá của phiên đang xem">
+                    <div class="screener-session-heading">
+                      <div><h2>Giá phiên</h2><p id="screenerQuoteDate"></p></div>
+                      <p id="screenerQuoteVolume"></p>
+                    </div>
+                    <dl class="screener-session-grid">
+                      <div><dt>Mở cửa</dt><dd data-screener-quote="open">—</dd></div>
+                      <div><dt>Đóng cửa</dt><dd data-screener-quote="close">—</dd></div>
+                      <div><dt>Cao nhất</dt><dd data-screener-quote="high">—</dd></div>
+                      <div><dt>Thấp nhất</dt><dd data-screener-quote="low">—</dd></div>
+                      <div class="screener-session-average"><dt>Trung bình phiên</dt><dd data-screener-quote="avgMatchedPriceVnd">Chưa có dữ liệu</dd></div>
+                    </dl>
+                  </section>
+                </div>
+              </details>
+              <div id="resultTableWrap" class="table-wrap is-hidden">
               <table>
                 <thead>
                   <tr>
@@ -6298,6 +6329,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
               </table>
               <div id="emptyState" class="empty" style="display:none;"><span id="compactEmptyReason"></span> <button type="button" id="compactReset" class="btn small">Xóa bộ lọc</button></div>
               <div id="compactPager" class="compact-toolbar" hidden><button type="button" id="compactPrevious" class="btn small">Trang trước</button><span id="compactPage"></span><button type="button" id="compactNext" class="btn small">Trang sau</button></div>
+            </div>
             </div>
             <div class="footer-note">
               Sàng lọc theo dữ liệu của phiên hiển thị, không phải lệnh giao dịch.
@@ -6360,8 +6392,8 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
 
   <script src="./shared/trading-calendar-vn.js?v=quant-20261210"></script>
   <script src="./shared/data-quality.js?v=quant-20261210"></script>
-  <script src="./shared/tracker-file-pipeline.js?v=quant-20261210"></script>
-  <script src="./shared/tracker-worker-client.js?v=quant-20261210"></script>
+  <script src="./shared/tracker-file-pipeline.js?v=session-price-1"></script>
+  <script src="./shared/tracker-worker-client.js?v=session-price-1"></script>
   <script src="./shared/source-incremental.js?v=quant-20261210" defer></script>
   <script src="./shared/watchlist-data.js"></script>
   <script src="./shared/data-status.js" defer></script>
@@ -7460,23 +7492,14 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     }
 
     function renderTabs() {
-      const tabs = [
-        ["all", "Tất cả"],
-        ["top", "A+ / A"],
-        ["regime", "Hợp thị trường"],
-        ["risk", "Rủi ro hợp lệ"],
-        ["avoid", "Cảnh báo"],
-        ["hose", "HOSE"],
-        ["hnx", "HNX"],
-        ["upcom", "UPCOM"],
-        ["watch", "Đã lưu"]
-      ];
-      $("tabs").innerHTML = tabs.map(([k, label]) => `<button class="tab ${state.currentTab === k ? "active" : ""}" data-tab="${k}">${label}</button>`).join("");
-      $("tabs").querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", () => {
-        state.currentTab = btn.dataset.tab;
-        renderTabs();
-        renderTable();
-      }));
+      const box=$("tabs");
+      let select=box.querySelector('select');
+      if(!select){
+        box.innerHTML='<label class="screener-extra-label" for="screenerExtraFilter">Lọc thêm</label><select id="screenerExtraFilter"><option value="all">Không lọc thêm</option><optgroup label="Sàn"><option value="hose">HOSE</option><option value="hnx">HNX</option><option value="upcom">UPCoM</option></optgroup><optgroup label="Trạng thái"><option value="regime">Hợp thị trường</option><option value="risk">Rủi ro hợp lệ</option><option value="avoid">Cảnh báo</option></optgroup></select>';
+        select=box.querySelector('select');
+        select.addEventListener('change',()=>{state.currentTab=select.value;renderTable()});
+      }
+      select.value=[...select.options].some(o=>o.value===state.currentTab)?state.currentTab:"all";
     }
 
     function visibleRows() {
@@ -8407,7 +8430,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       return rows;
     }
 
-    let compactOffset = 0, compactMode = "all", compactKey = "";
+    let compactOffset = 0, compactMode = "all", compactKey = "", sparkSnapshot = null;
     const compactPageSize = 40;
     function renderTable() {
       const body = $("resultBody"), selected = getSelectedStages();
@@ -8418,12 +8441,16 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       $("compactEvidenceHost").hidden=!hasData||!evidence;
       $("resultControls").classList.toggle("is-hidden",!hasData||evidence);
       $("resultTableWrap").classList.toggle("is-hidden",!hasData||evidence);
+      $("screenerWorkspace").hidden=!hasData||evidence;
       $("compactModes").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.compactMode===(evidence?"evidence":selected.length===1?selected[0]:selected.length?"custom":"all"))));
       if(evidence && hasData)window.Tracker2?.renderCompactPanels?.();
       renderStageSummary();
       if (!hasData||evidence) {
         $("compactResultCount").textContent="";
         body.replaceChildren();
+        const panel=$("screenerQuickChart");if(panel)panel.hidden=true;
+        sparkSnapshot=null;
+        window.TrackerScreenerSpark?.clear?.();
         return;
       }
       const rows=visibleRows();
@@ -8431,7 +8458,9 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       if(key!==compactKey){compactOffset=0;compactKey=key;}
       compactOffset=Math.min(compactOffset,Math.max(0,Math.ceil(rows.length/compactPageSize)-1));
       const first=compactOffset*compactPageSize;
-      $("compactResultCount").textContent=rows.length+" mã"+(state.analysisContext?.asOf?" · Phiên "+state.analysisContext.asOf:"");
+      const analysisDate=state.analysisContext?.asOf;
+      const displayedDate=state.dataMeta?.asOf||state.quality?.standardDate;
+      $("compactResultCount").textContent=rows.length+" mã"+(analysisDate&&analysisDate!==displayedDate?" · Phiên phân tích "+analysisDate:"");
       $("emptyState").style.display=rows.length?"none":"block";
       const criteriaTop=selected.includes("topRanked");
       const cap=window.TRACKER_QUANT_ENABLED&&$("quantProfile")?.value!=="legacy"&&$("quantScoreMode")?.value==="regime"&&["CAPITULATION","DOWNTREND"].includes(state.marketRegime?.key||state.marketRegime?.code||state.marketRegime?.regime);
@@ -8440,12 +8469,24 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       $("compactPrevious").disabled=first===0;
       $("compactNext").disabled=first+compactPageSize>=rows.length;
       $("compactPage").textContent=(first+1)+"–"+Math.min(first+compactPageSize,rows.length)+" / "+rows.length;
-      body.innerHTML=rows.slice(first,first+compactPageSize).map(x=>rowHtml(x).replace('<span class="ticker">'+escapeHtml(x.ticker)+'</span>',
+      const pageRows=rows.slice(first,first+compactPageSize);
+      body.innerHTML=pageRows.map(x=>rowHtml(x).replace('<span class="ticker">'+escapeHtml(x.ticker)+'</span>',
         '<button type="button" class="compact-ticker ticker" data-detail="'+escapeHtml(x.ticker)+'">'+escapeHtml(x.ticker)+'</button>'+
         (state.analysisContext?.asOf&&x.date!==state.analysisContext.asOf?'<small class="compact-date">Khác phiên · '+escapeHtml(x.date||"—")+'</small>':''))).join('');
       body.querySelectorAll("[data-detail]").forEach(btn=>btn.addEventListener("click",()=>openTrackerTicker(btn.dataset.detail)));
       body.querySelectorAll("[data-watch]").forEach(btn=>btn.addEventListener("click",()=>toggleWatch(btn.dataset.watch)));
+      $("screenerQuickChart").hidden=!pageRows.length;
+      sparkSnapshot={metrics:state.metrics,rows:pageRows,analysisDate,selectionKey:key+"|"+compactOffset};
+      updateScreenerSpark();
     }
+    function updateScreenerSpark(){
+      const spark=window.TrackerScreenerSpark;
+      if(!sparkSnapshot||sparkSnapshot.metrics!==state.metrics)return;
+      const {rows,analysisDate,selectionKey}=sparkSnapshot;
+      spark?.update(rows,{analysisDate,selectionKey,isDemo:state.dataMeta?.isDemo===true,dataStatus:state.dataQuality?.status});
+    }
+    addEventListener("DOMContentLoaded",()=>renderTable(),{once:true});
+    addEventListener("tracker-data-status",updateScreenerSpark);
 
     function activateCompactMode(mode){
       compactMode=mode==="evidence"?"evidence":"all";
@@ -11372,13 +11413,13 @@ function scan(){observer.disconnect();try{
 for(const [node] of records)if(!node.isConnected)records.delete(node);
 if(document.body.classList.contains('th-help-off')===enabled)document.body.classList.toggle('th-help-off',!enabled);
 document.querySelectorAll('.v2-card,.t140-card,.regime-box').forEach(c=>{if(!c.closest('[data-compact-native]'))attachCard(c)});
-document.querySelectorAll('th,.setting-group>.field>label').forEach(label=>{if(label.dataset.help)return;let key=aliases.get(norm(clean(label)));if(label.tagName==='TH'&&label.closest('table')?.querySelector('th')&&/Confluence/.test(clean(label.closest('thead')))){if(clean(label)==='Base')key='Base Quality';if(clean(label)==='Volume')key='Volume Intelligence';if(clean(label)==='VCP')key='VCP V2'}if(!key)return;const control=label.parentElement.querySelector('input,select');const get=()=>label.tagName==='TH'?'':control?(control.tagName==='SELECT'?clean(control.selectedOptions[0]):control.value):'';label.append(info(key,get));label.dataset.help='1'});
+document.querySelectorAll('th,.setting-group>.field>label').forEach(label=>{if(label.dataset.help||label.closest('#resultTableWrap'))return;let key=aliases.get(norm(clean(label)));if(label.tagName==='TH'&&label.closest('table')?.querySelector('th')&&/Confluence/.test(clean(label.closest('thead')))){if(clean(label)==='Base')key='Base Quality';if(clean(label)==='Volume')key='Volume Intelligence';if(clean(label)==='VCP')key='VCP V2'}if(!key)return;const control=label.parentElement.querySelector('input,select');const get=()=>label.tagName==='TH'?'':control?(control.tagName==='SELECT'?clean(control.selectedOptions[0]):control.value):'';label.append(info(key,get));label.dataset.help='1'});
 document.querySelectorAll('.v2-card .v2-chip,.v2-card .v2-scorebar,.v2-card .v2-between,.t140-sector-row').forEach(n=>{if(n.closest('thead,tbody,.th-help-ui,[data-compact-native]'))return;let key,valueNode;if(n.matches('.v2-chip')){const s=clean(n);key=[...aliases].filter(([a])=>norm(s)===a||norm(s).startsWith(a+' ')).sort((a,b)=>b[0].length-a[0].length)[0]?.[1];valueNode=n}else if(n.matches('.t140-sector-row')){const targets=[...n.children];const rs=targets.find(c=>/^RS\s+\d/.test(clean(c)));if(rs)chip(rs,'RS ngành',()=>clean(rs).replace(/^RS\s+/,''));const ret=targets.at(-1);if(ret&&/%/.test(clean(ret)))chip(ret,'Lợi suất ngành 20D',()=>clean(ret));return}else{const l=n.firstElementChild;key=aliases.get(norm(clean(l)));valueNode=n.querySelector('b')||n.lastElementChild;if(n.closest('.v2-card')?.querySelector('h2')&&clean(n.closest('.v2-card').querySelector('h2'))==='Anchored VWAP'&&clean(l)==='Breakout')key='Anchored VWAP'}if(key==='Risk'&&clean(n.closest('.v2-card')?.querySelector('h2'))==='Multi Score')key='Risk (Multi Score)';if(key&&valueNode)chip(n,key,()=>clean(valueNode));});
 document.querySelectorAll('.t140-card').forEach(card=>{if(clean(card.querySelector('h2'))!=='4 chu kỳ cổ phiếu')return;card.querySelectorAll(':scope>div').forEach(n=>{const key=aliases.get(norm(clean(n.querySelector(':scope>span'))));const b=n.querySelector(':scope>b');if(key&&b)chip(n,key,()=>clean(b))})});
 document.querySelectorAll('.v2-heat .cell').forEach(n=>{const label=n.querySelector('span');if(label)chip(label,'RS ngành 3M',()=>clean(label))});
 // Các giá trị phụ nằm trong câu được giữ nguyên; thêm nút riêng cho từng giá trị đọc được.
 document.querySelectorAll('.v2-card>.v2-sub').forEach(n=>{if(n.dataset.helpSub||n.closest('[data-compact-native]'))return;const s=clean(n),items=[];for(const [rx,key] of [[/Distribution Days:\s*([\d]+)/,'Distribution Days'],[/> MA200:\s*([\d.,]+%)/,'Breadth > MA200'],[/BandWidth\s*([\d.,]+%)/,'BandWidth'],[/%B\s*([\d.,]+%)/,'%B'],[/Force Index\s*([-+\d.,]+)/,'Force Index'],[/Triple Screen:\s*(PASS|WAIT|AVOID)/,'Triple Screen'],[/Pivot\s*([\d.,]+)/,'Pivot']]){const m=s.match(rx);if(m)items.push([key,rx])}if(items.length){const box=document.createElement('span');box.className='th-help-ui';items.forEach(([key,rx])=>box.append(info(key,()=>clean(n).match(rx)?.[1]||'')));n.append(box);n.dataset.helpSub='1'}});
-document.querySelectorAll('#resultBody [data-label],.pipeline-stock-card [data-label]').forEach(n=>{if(pendingCells.has(n)||!aliases.has(norm(n.dataset.label)))return;pendingCells.add(n);cellObserver.observe(n)});
+document.querySelectorAll('.pipeline-stock-card [data-label]').forEach(n=>{if(pendingCells.has(n)||!aliases.has(norm(n.dataset.label)))return;pendingCells.add(n);cellObserver.observe(n)});
 document.querySelectorAll('.cux-tools').forEach(bar=>{if(bar.querySelector('.th-help-switch'))return;const l=document.createElement('label');l.className='th-help-switch th-help-ui';const c=document.createElement('input');c.type='checkbox';c.setAttribute('role','switch');c.checked=enabled;c.onchange=()=>{enabled=c.checked;try{localStorage.setItem(KEY,JSON.stringify(enabled))}catch(_){}document.body.classList.toggle('th-help-off',!enabled);document.querySelectorAll('.th-help-switch input').forEach(x=>x.checked=enabled)};l.append(c,document.createTextNode('Hiện giải thích'));bar.append(l)});
 }catch(e){console.warn('Giải thích chỉ số:',e)}finally{TrackerViewRuntime.observe(observer,{childList:true,subtree:true,characterData:true})}}
 const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,160)});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog)close()});document.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(scan,160)});scan();
@@ -11613,16 +11654,19 @@ if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
 <script src="./shared/watchlist-alerts.js"></script>
 <script src="./shared/watchlist-alerts-ui.js"></script>
 <link rel="stylesheet" href="./shared/ui-preview-nav.css?v=20261210">
-<link rel="stylesheet" href="./shared/tracker-compact.css?v=1">
+<link rel="stylesheet" href="./shared/tracker-compact.css?v=6">
 <link rel="stylesheet" href="./shared/tracker-compact-market.css?v=2">
 <link rel="stylesheet" href="./shared/tracker-compact-lab.css?v=2">
 <link rel="stylesheet" href="./shared/tracker-trading.css?v=1">
 <script src="./shared/tracker-trading-engine.js?v=1" defer></script>
 <script src="./shared/tracker-trading-ui.js?v=1" defer></script>
-<script src="./shared/tracker-compact.js?v=1" defer></script>
+<script src="./shared/tracker-compact.js?v=4" defer></script>
+<script src="./shared/tracker-screener-indicators.js?v=1" defer></script>
+<script src="./shared/tracker-screener-candles.js?v=1" defer></script>
+<script src="./shared/tracker-screener-spark.js?v=3" defer></script>
 <link rel="stylesheet" href="./shared/ui-preview-fixes.css?v=20261210">
 <link rel="stylesheet" href="./shared/ui-preview-onboarding.css?v=20261210">
-<link rel="stylesheet" href="./shared/ui-preview-chart.css?v=20261210">
+<link rel="stylesheet" href="./shared/ui-preview-chart.css?v=20261210-candles">
 <script src="./shared/ui-preview-fixes.js?v=20261210" defer></script>
 <script src="./shared/ui-preview-onboarding.js?v=20261210b" defer></script>
 <script>
