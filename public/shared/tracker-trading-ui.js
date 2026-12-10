@@ -6,6 +6,9 @@
   const ratios=new Intl.NumberFormat('vi-VN',{minimumFractionDigits:2,maximumFractionDigits:2});
   const price=v=>Number.isFinite(v)?prices.format(v)+' đ':'—';
   const dateLabel=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):'—';
+  const PAGE_SIZE=25;
+  const exchanges=new Set(["HOSE","HNX","UPCOM"]);
+  let controls,confirmedTab,watchTab,search,pager,pageText,back,next,view=null,manualView=false,offset=0;
   let panel,note,list,dialog,example,chart,opener,deferred,rendered,cached,activePlan,fixtures,importToggle,importLabel,approvedImport=null,showExample=false;
   const builtInSources=[
     ['Kênh giá và vượt cản','https://www.fidelity.com/learning-center/trading-investing/technical-analysis/support-and-resistance'],
@@ -16,19 +19,42 @@
   ];
   function formatRange(p){return p.entryLow===p.entryHigh?price(p.entryLow):price(p.entryLow)+' – '+price(p.entryHigh);}
   function statusText(result,input,source){
-    if(source==='example')return 'Ví dụ giả lập · Không phải mã hoặc tín hiệu thị trường.';
-    if(result.status==='demo')return 'Demo · Số liệu giả lập, không dùng để giao dịch.';
-    if(!input.asOf||input.dataStatus==='MISSING')return 'Chưa có dữ liệu cuối phiên. Nạp CSV hoặc mở phần dữ liệu để kiểm tra.';
-    if(input.dataStatus!=='FRESH'||input.activeQualityGroup!=='recent')return 'Không quét: cần dữ liệu cuối phiên mới nhất, cùng phiên chuẩn.';
+    const count=result.plans.length;
+    if(source==='example'||source==='demo')return 'Dữ liệu giả lập · Không dùng để giao dịch.';
+    if(!input.viewDate)return 'Chưa có dữ liệu. Mở Chi tiết dữ liệu hoặc nạp CSV cuối phiên để xem danh sách mã.';
     if(input.meta?.snapshotKind==='IMPORT'&&!input.confirmedImport)return 'Xác nhận CSV là dữ liệu cuối phiên trước khi quét.';
-    if(result.status==='blocked')return result.reason||'Chưa đủ dữ liệu để xác nhận tín hiệu.';
-    return (result.plans.length?result.plans.length+' mã đủ điều kiện':'Không có mã đạt đủ điều kiện')+' · Phiên '+dateLabel(input.asOf);
+    if(['STALE','DELAYED'].includes(input.dataStatus)){
+      const expected=input.expectedSession&&input.expectedSession!==input.viewDate?' · Phiên cần cập nhật '+dateLabel(input.expectedSession):'';
+      return 'Dữ liệu trễ · Đang xem phiên '+dateLabel(input.viewDate)+expected+'. Chỉ tra cứu mã, không có tín hiệu mới.';
+    }
+    if(result.status==='blocked')return 'Chưa có tín hiệu · '+(result.reason||'Dữ liệu chưa được xác minh.');
+    return (count?count+' mã đạt đủ điều kiện':'Không có mã đạt đủ điều kiện')+' · Phiên '+dateLabel(input.asOf);
+  }
+  // This is a searchable quote list, not an alternate signal scanner.
+  function watchRows(input,result){
+    const {meta,isDemo,viewDate}=input;
+    if(!viewDate||!window.TrackerDataQuality?.dateValid(viewDate)||(!isDemo&&
+        (!['FRESH','DELAYED','STALE'].includes(input.dataStatus)||
+         !(meta?.snapshotKind==='EOD'||(meta?.snapshotKind==='IMPORT'&&input.confirmedImport)))))return [];
+    const live=new Set(result.plans.map(p=>p.ticker)),seen=new Set(),out=[];
+    for(const m of input.metrics){
+      if(!m||!(/^[A-Z0-9]{3}$/).test(m.ticker)||live.has(m.ticker)||seen.has(m.ticker)||!exchanges.has(m.exchange)||
+         m.referenceOnly||m.quantSignalBlocked||m.quantDataWarning||m.liquidityPass!==true||
+         m.date!==viewDate||m.dataQuality!=='D0')continue;
+      const last=m.rows?.at(-1);
+      if(last?.date!==viewDate||last.ticker!==m.ticker||last.close!==m.close||last.volume<=0||
+         !window.TrackerDataQuality.validBar(last,true))continue;
+      seen.add(m.ticker);
+      out.push({ticker:m.ticker,exchange:m.exchange,asOf:viewDate,close:last.close,liquidity:Number.isFinite(m.avgValue20B)?m.avgValue20B:0,
+        label:m.distributionPass?'Cảnh báo phân phối':m.avoidPass?'Không ưu tiên':m.setupSummary||'Chưa có mẫu hình rõ'});
+    }
+    return out.sort((a,b)=>b.liquidity-a.liquidity||a.ticker.localeCompare(b.ticker));
   }
   function mount(){
     if(panel)return true;
     panel=$('tradingPanel');if(!panel)return false;
     const head=el('header',null,'trading-head'),titles=el('div');
-    titles.append(el('h1','Trading'),el('p','Tín hiệu cuối phiên · Ngắn hạn, tối đa 5 phiên nắm giữ theo kế hoạch','trading-sub'));
+    titles.append(el('h1','Trading'),el('p','Chọn mã để xem kế hoạch đã xác nhận hoặc tra cứu phiên gần nhất.','trading-sub'));
     head.append(titles);
     if(window.TRACKER_UI_PORTABLE){
       example=el('button','Xem ví dụ giả lập','btn small');example.type='button';example.dataset.tradingExample='';
@@ -56,11 +82,23 @@
     importLabel.append(importToggle,document.createTextNode('Tôi xác nhận CSV này là dữ liệu cuối phiên đã đóng'));
     importLabel.hidden=true;
     importToggle.onchange=()=>{approvedImport=importToggle.checked?window.TrackerDataBridge?.getState()?.rawRows:null;render();};
-    list=el('div',null,'trading-plans');list.id='tradingPlans';list.setAttribute('aria-label','Danh sách mã Trading đã xác nhận');
+    controls=el('div',null,'trading-controls');controls.hidden=true;
+    const tabs=el('div',null,'trading-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Loại danh sách Trading');
+    const choose=mode=>{view=mode;manualView=true;offset=0;draw();};
+    confirmedTab=el('button','Đã xác nhận','btn small');confirmedTab.type='button';confirmedTab.dataset.tradingView='confirmed';confirmedTab.onclick=()=>choose('confirmed');
+    watchTab=el('button','Theo dõi','btn small');watchTab.type='button';watchTab.dataset.tradingView='watch';watchTab.onclick=()=>choose('watch');
+    tabs.append(confirmedTab,watchTab);
+    search=el('input');search.type='search';search.setAttribute('aria-label','Tìm mã Trading');search.placeholder='Tìm mã (VD: FPT)';
+    search.oninput=()=>{offset=0;draw();};controls.append(tabs,search);
+    list=el('div',null,'trading-plans');list.id='tradingPlans';
+    pager=el('nav',null,'trading-pager');pager.setAttribute('aria-label','Trang danh sách Trading');pager.hidden=true;
+    back=el('button','Trang trước','btn small');back.type='button';back.onclick=()=>{offset-=PAGE_SIZE;draw();};
+    next=el('button','Trang sau','btn small');next.type='button';next.onclick=()=>{offset+=PAGE_SIZE;draw();};
+    pageText=el('span');pageText.setAttribute('role','status');pager.append(back,pageText,next);
     const more=el('details',null,'trading-sources');more.append(el('summary','Phương pháp và giới hạn'),
-      el('p','Quét nến ngày đã đóng: vượt đỉnh 20 phiên có khối lượng, nhịp chỉnh lấy lại MA20, hồi vào dải Bollinger và phân kỳ dương RSI. Chỉ hiện mã qua điều kiện xác nhận, thanh khoản và lợi nhuận/rủi ro sau chi phí giả định.'));
+      el('p','Quét nến ngày đã đóng: vượt đỉnh 20 phiên có khối lượng, nhịp chỉnh lấy lại MA20, hồi vào dải Bollinger và phân kỳ dương RSI. Chỉ mục Đã xác nhận có vùng mua, chốt lời và cắt lỗ. Mục Theo dõi liệt kê mã đủ thanh khoản để tra cứu, không phải tín hiệu mua.'));
     const links=el('ul');for(const [name,url] of builtInSources){const li=el('li'),a=el('a',name);a.href=url;a.target='_blank';a.rel='noopener noreferrer';li.append(a);links.append(li);}more.append(links);
-    panel.replaceChildren(head,note,importLabel,list,more);
+    panel.replaceChildren(head,note,importLabel,controls,list,pager,more);
     dialog=el('dialog');dialog.id='tradingPlanDetail';dialog.setAttribute('aria-labelledby','tradingPlanTitle');
     dialog.addEventListener('close',()=>{const target=opener;activePlan=null;opener=null;if(target?.isConnected&&target.getClientRects().length)target.focus({preventScroll:true});});
     dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close();});
@@ -91,9 +129,10 @@
   function toInput(s){
     const meta=s?.dataMeta||null;
     const current=s?.dataQuality?.status||'MISSING';
-    const dataStatus=current==='FRESH'&&meta?window.TrackerDataQuality.assess(meta).status:current;
+    const latest=meta&&window.TrackerDataQuality?.assess(meta);
+    const dataStatus=current==='FRESH'&&latest?latest.status:current;
     return {metrics:s?.metrics||[],asOf:s?.analysisContext?.asOf||null,marketRegime:s?.marketRegime||null,
-      dataStatus,isDemo:meta?.isDemo===true,activeQualityGroup:s?.activeQualityGroup||null,meta,
+      dataStatus,viewDate:meta?.asOf||null,expectedSession:latest?.expectedSession||null,isDemo:meta?.isDemo===true,activeQualityGroup:s?.activeQualityGroup||null,meta,
       confirmedImport:!!s?.rawRows?.length&&approvedImport===s.rawRows};
   }
   function render(){
@@ -106,9 +145,9 @@
     importToggle.checked=!!approvedImport;
     if(example){example.hidden=real;example.textContent=showExample?'Thoát ví dụ':'Xem ví dụ giả lập';}
     const source=showExample&&fixtures?'example':state?.dataMeta?.isDemo?'demo':'live';
-    const input=source==='example'?fixtures:toInput(state);
+    const input=source==='example'?{...fixtures,viewDate:fixtures.asOf}:toInput(state);
     const metaKey=JSON.stringify([input.meta?.snapshotId,input.meta?.snapshotKind,input.meta?.asOf,input.meta?.isDemo,
-      Boolean(input.meta?.refreshError),input.meta?.publicationRun?.status,input.confirmedImport,input.marketRegime?.key]);
+      Boolean(input.meta?.refreshError),input.meta?.publicationRun?.status,input.confirmedImport,input.marketRegime?.key,input.expectedSession]);
     if(cached?.metaKey!==metaKey||cached?.metrics!==input.metrics||cached?.asOf!==input.asOf||cached?.marketRegime!==input.marketRegime||cached?.dataStatus!==input.dataStatus||cached?.isDemo!==input.isDemo||cached?.activeQualityGroup!==input.activeQualityGroup||cached?.engine!==engine){
       const result=engine?.scan(input)||{status:'blocked',plans:[]};
       cached={...input,engine,result,metaKey};
@@ -117,27 +156,75 @@
     if(rendered?.result===result&&rendered?.source===source)return;
     const closedStale=dialog.open&&activePlan;
     if(closedStale)dialog.close();
-    rendered={result,source};
-    note.dataset.kind=source==='example'?'demo':result.status;
+    const hadPlans=rendered?.result?.plans?.length>0;
+    if(rendered?.source!==source||rendered?.input.viewDate!==input.viewDate){search.value='';view=null;manualView=false;}
+    const watch=watchRows(input,result);
+    rendered={result,source,input,watch};
+    if(!result.plans.length&&hadPlans&&watch.length)manualView=false;
+    if(view===null||!manualView)view=result.plans.length?'confirmed':'watch';
+    offset=0;
+    note.dataset.kind=source!=='live'?'demo':input.dataStatus==='STALE'||input.dataStatus==='DELAYED'?'delayed':result.status;
     note.textContent=statusText(result,input,source);
+    draw();
+    if(closedStale)note.focus({preventScroll:true});
+  }
+  function openWatch(p,button){
+    opener=button;activePlan=p;
+    const {input,source}=rendered;
+    const header=el('header'),title=el('h2',p.ticker+' · Theo dõi');title.id='tradingPlanTitle';
+    const close=el('button','Đóng','btn small');close.type='button';close.onclick=()=>dialog.close();header.append(title,close);
+    const meta=el('p',(source==='live'?'':'Giả lập · ')+p.exchange+' · Phiên '+dateLabel(p.asOf),'trading-sub');
+    const label=el('p','Giá đóng cửa: '+price(p.close)+' · '+p.label);
+    const why=el('p',['STALE','DELAYED'].includes(input.dataStatus)&&source==='live'?
+      'Dữ liệu đang trễ. Chờ phiên mới được xác nhận để xem vùng mua, chốt lời và cắt lỗ.':
+      'Mã chưa có kế hoạch Trading được xác nhận. Không hiển thị vùng mua, chốt lời hoặc cắt lỗ.');
+    const chart=el('button','Mở biểu đồ mã','btn small');chart.type='button';chart.hidden=source==='example';
+    chart.onclick=()=>{dialog.close();window.openTrackerTicker?.(p.ticker);};
+    dialog.replaceChildren(header,meta,label,why,chart);
+    if(!dialog.open)dialog.showModal();
+    close.focus();
+  }
+  function draw(){
+    if(!rendered)return;
+    const {result,source,watch}=rendered;
+    const confirmed=view==='confirmed';
+    confirmedTab.textContent='Đã xác nhận ('+result.plans.length+')';
+    watchTab.textContent='Theo dõi ('+watch.length+')';
+    confirmedTab.setAttribute('aria-pressed',String(confirmed));
+    watchTab.setAttribute('aria-pressed',String(!confirmed));
+    controls.hidden=!result.plans.length&&!watch.length&&!rendered.input.viewDate;
+    list.setAttribute('aria-label',confirmed?'Danh sách mã đã xác nhận':'Danh sách mã theo dõi');
+    const query=search.value.trim().toUpperCase();
+    const rows=(confirmed?result.plans:watch).filter(p=>!query||p.ticker.includes(query));
+    offset=Math.max(0,Math.min(offset,Math.max(0,Math.ceil(rows.length/PAGE_SIZE)-1)*PAGE_SIZE));
+    pager.hidden=rows.length<=PAGE_SIZE;
+    pageText.textContent=rows.length?(offset+1)+'–'+Math.min(offset+PAGE_SIZE,rows.length)+' / '+rows.length:'';
+    back.disabled=offset===0;next.disabled=offset+PAGE_SIZE>=rows.length;
     const nodes=[];
-    if(result.plans.length){
+    if(rows.length){
+      if(!confirmed)nodes.push(el('p','Tra cứu mã đủ thanh khoản. Danh sách này không phải tín hiệu mua.','trading-watch-caption'));
       const headers=el('div',null,'trading-columns');
-      for(const label of ['Mã','Mẫu hình xác nhận','Giá cuối phiên','Lãi/rủi ro'])headers.append(el('span',label));
+      for(const label of ['Mã',confirmed?'Mẫu hình xác nhận':'Tín hiệu trong Sàng lọc','Giá cuối phiên',confirmed?'Lãi/rủi ro':'Trạng thái'])headers.append(el('span',label));
       nodes.push(headers);
+    }else if(!controls.hidden){
+      nodes.push(el('p',query?'Không có mã khớp. Thử đổi nhóm hoặc từ khóa.':confirmed?
+        'Chưa có mã xác nhận. Chuyển sang Theo dõi để tra cứu.':'Không có mã đủ dữ liệu và thanh khoản trong phiên đang xem.','trading-watch-caption'));
     }
-    for(const p of result.plans){
-      const row=el('button',null,'trading-row');row.type='button';row.dataset.tradingTicker=p.ticker;row.setAttribute('aria-haspopup','dialog');
+    for(const p of rows.slice(offset,offset+PAGE_SIZE)){
+      const row=el('button',null,'trading-row');row.type='button';
+      row.dataset[confirmed?'tradingTicker':'tradingWatch']=p.ticker;
+      row.setAttribute('aria-haspopup','dialog');
       const key=el('span'),ex=el('small',p.exchange);ex.dataset.tradingExchange='';key.append(el('b',p.ticker),ex);
-      row.append(key,el('span',p.label),el('span',price(p.close),'trading-close'),el('span',ratios.format(p.rr)+':1','trading-ratio'));
-      row.onclick=()=>{render();if(row.isConnected)openPlan(p,row,source);};
+      row.append(key,el('span',p.label),el('span',price(p.close),'trading-close'),el('span',confirmed?ratios.format(p.rr)+':1':'Chưa xác nhận',confirmed?'trading-ratio':'trading-watch-badge'));
+      row.onclick=()=>{render();if(row.isConnected){if(confirmed)openPlan(p,row,source);else openWatch(p,row);}};
       nodes.push(row);
     }
-    list.replaceChildren(...nodes);if(closedStale)note.focus({preventScroll:true});
+    list.replaceChildren(...nodes);
   }
   function schedule(){if(!deferred)deferred=requestAnimationFrame(()=>{deferred=0;render();});}
   window.TrackerTradingUI=Object.freeze({render});
   window.addEventListener('tracker-data-status',schedule);
+  document.addEventListener('tracker-session',()=>{if(dialog?.open)dialog.close();schedule();});
   window.addEventListener('focus',schedule);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule();});
   document.addEventListener('DOMContentLoaded',()=>{mount();schedule();},{once:true});

@@ -25,7 +25,11 @@ const detailLabels = [/điểm mua|vùng mua|giá vào/i,/chốt lời|mục ti�
 function fixtureMetrics(){
   const confirmed=breakout();
   const unconfirmed={...confirmed,ticker:'MBB',rows:confirmed.rows.map(row=>({...row,ticker:'MBB',volume:220000}))};
-  return [confirmed,unconfirmed];
+  const rest=Array.from({length:26},(_,i)=>{
+    const ticker='Y'+String(i).padStart(2,'0');
+    return {...unconfirmed,ticker,rows:unconfirmed.rows.map(r=>({...r,ticker}))};
+  });
+  return [confirmed,unconfirmed,...rest];
 }
 const datePattern = /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\b/;
 
@@ -61,6 +65,10 @@ async function uiCase(browser,root,width,height){
     const plans=panel.locator('#tradingPlans');
     const example=panel.locator('[data-trading-example]');
     const detail=page.locator('#tradingPlanDetail');
+    const watchTab=panel.locator('[data-trading-view="watch"]');
+    const confirmedTab=panel.locator('[data-trading-view="confirmed"]');
+    const search=panel.getByRole('searchbox',{name:'Tìm mã Trading'});
+    const watchRow=plans.locator('[data-trading-watch="MBB"]');
 
     // Navigation must surface one main landmark and must not populate demo implicitly.
     await trading.waitFor();
@@ -128,6 +136,27 @@ async function uiCase(browser,root,width,height){
     assert.equal(await plans.locator('[data-trading-ticker]').count(),1,'unconfirmed near breakout excluded');
     assert.equal(await example.isVisible(),false,'real state hides the portable example');
     assert.match(await status.innerText(),/09\/12\/2026/);
+    await watchTab.click();
+    await watchRow.waitFor({state:'visible'});
+    assert.equal(await plans.locator('[data-trading-watch]').count(),25);
+    assert.ok(await watchRow.evaluate((row,mobile)=>{
+      if(getComputedStyle(row).display!=='grid')return false;
+      if(mobile)return true;
+      const headings=[...row.parentElement.querySelector('.trading-columns').children];
+      return headings.length===4&&[...row.children].every((cell,i)=>Math.abs(cell.getBoundingClientRect().left-headings[i].getBoundingClientRect().left)<6);
+    },mobile),'table cells align with headings');
+
+    assert.equal(await plans.locator('[data-trading-ticker]').count(),0);
+    await panel.getByRole('button',{name:'Trang sau'}).click();
+    assert.equal(await plans.locator('[data-trading-watch]').count(),2);
+    await search.fill('mbb');
+    assert.equal(await plans.locator('[data-trading-watch]').count(),1);
+    await watchRow.click();
+    assert.match(await detail.innerText(),/chưa có kế hoạch Trading được xác nhận/i);
+    assert.equal(await detail.locator('.trading-levels').count(),0,'no entry/TP/SL for unconfirmed codes');
+    await detail.getByRole('button',{name:'Đóng'}).click();
+    await search.clear();
+    await confirmedTab.click();
     await current.click();
     await detail.waitFor({state:'visible'});
 
@@ -141,7 +170,24 @@ async function uiCase(browser,root,width,height){
     await detail.waitFor({state:'hidden'});
     await current.waitFor({state:'detached'});
     assert.equal(await plans.locator('[data-trading-ticker]').count(),0);
-    assert.match(await status.innerText(),/không quét|cũ|trễ/i);
+    assert.match(await status.innerText(),/trễ.*09\/12\/2026.*không có tín hiệu mới/i);
+    assert.equal(await watchTab.getAttribute('aria-pressed'),'true');
+    await watchRow.waitFor({state:'visible'});
+    const historical=plans.locator('[data-trading-watch="FPT"]');
+    await historical.click();
+    assert.match(await detail.innerText(),/Dữ liệu đang trễ/);
+    assert.equal(await detail.locator('.trading-levels').count(),0,'stale confirmed ticker becomes quote only');
+    await detail.getByRole('button',{name:'Đóng'}).click();
+    await page.clock.setFixedTime(new Date('2026-12-10T08:06:00Z'));
+    await page.evaluate(()=>{
+      window.TrackerDataBridge.getState().dataQuality.status='FRESH';
+      window.dispatchEvent(new CustomEvent('tracker-data-status'));
+    });
+    await page.waitForFunction(()=>document.getElementById('tradingStatus').textContent.includes('Phiên cần cập nhật 10/12/2026'));
+    assert.equal(await historical.isVisible(),true,'the screenshot case still lists selectable codes');
+    assert.equal(await plans.locator('[data-trading-ticker]').count(),0);
+    if(report)await page.screenshot({path:path.join(report,'trading-delayed-'+width+'.png')});
+    await page.clock.setFixedTime(new Date('2026-12-10T05:00:00Z'));
     assert.equal(await example.isVisible(),false);
 
     // FRESH alone is insufficient when the payload is not verified as EOD, and
@@ -154,7 +200,9 @@ async function uiCase(browser,root,width,height){
     });
     await page.waitForFunction(()=>/xác nhận CSV|chưa xác minh/i.test(document.getElementById('tradingStatus')?.textContent||''));
     assert.equal(await plans.locator('[data-trading-ticker]').count(),0);
+    assert.equal(await plans.locator('[data-trading-watch]').count(),0);
     await panel.getByRole('checkbox',{name:/xác nhận CSV/i}).check();
+    await confirmedTab.click();
     await current.waitFor({state:'visible'});
     await page.evaluate(()=>{
       const state=window.TrackerDataBridge.getState();
@@ -168,6 +216,7 @@ async function uiCase(browser,root,width,height){
       state.dataMeta.snapshotKind='EOD';
       window.dispatchEvent(new CustomEvent('tracker-data-status'));
     });
+    await confirmedTab.click();
     await current.waitFor({state:'visible'});
     await page.evaluate(()=>{
       const state=window.TrackerDataBridge.getState();
@@ -189,6 +238,6 @@ async function uiCase(browser,root,width,height){
   const root='http://127.0.0.1:'+server.address().port+'/';
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--disable-gpu']});
   try {
-    for(const [w,h] of [[1280,800],[390,844]])await uiCase(browser,root,w,h);
+    for(const [w,h] of [[1887,745],[1280,800],[390,844]])await uiCase(browser,root,w,h);
   } finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>server.close());

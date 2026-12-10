@@ -54,3 +54,20 @@ html body:not(#_):not(#__) #tradingPlanDetail :is(p,dt) {
 html body:not(#_):not(#__) #tradingPanel :is(.trading-sub,#tradingStatus,.trading-sources p) {
   color:var(--text,#e5edf8)!important;
 }
+
+#tradingPanel .trading-controls {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;}
+#tradingPanel .trading-controls[hidden],#tradingPanel .trading-pager[hidden] {display:none!important;}
+#tradingPanel .trading-tabs {display:flex;flex-wrap:wrap;gap:6px;max-width:100%;}
+#tradingPanel .trading-tabs button[aria-pressed=true] {border-color:var(--accent-label,var(--accent,currentColor));font-weight:750;}
+#tradingPanel .trading-controls input {min-width:0;max-width:100%;min-height:34px;padding:5px 9px;}
+#tradingPanel .trading-pager {display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
+#tradingPanel #tradingStatus[data-kind=delayed] {border-inline-start:4px solid #9b660e;padding:6px 10px;}
+#tradingPanel .trading-watch-caption {margin:0 0 5px;color:var(--text)!important;font-size:.84rem;opacity:.8;}
+#tradingPanel .trading-watch-badge {font-size:.8rem;line-height:1.2;opacity:.82;}
+/* Legacy button layout uses flex; keep each Trading value under its heading. */
+html body:not(#_):not(#__) #tradingPanel .trading-plans button.trading-row {
+  display:grid!important;text-align:start!important;justify-content:stretch!important;justify-items:start!important;
+}
+@media(max-width:768px) {
+  html body:not(#_):not(#__):has(#t140-trading.active) #uiPreviewSummary {position:static!important;}
+}

@@ -19,6 +19,8 @@ const metrics=methods.map((key,i)=>{
   const m=sample[key](),ticker='Z0'+(i+1);
   return {...m,ticker,rows:m.rows.map(row=>({...row,ticker}))};
 });
+const watch=metrics[0];
+metrics.push({...watch,ticker:'Z05',setupSummary:'Chờ xác nhận khối lượng',rows:watch.rows.map(row=>({...row,ticker:'Z05',volume:220000}))});
 const example={...sample.runInput(metrics),isDemo:true,dataStatus:'INVALID',meta:{isDemo:true,snapshotKind:'DEMO',asOf:sample.ending}};
 const scanner=require('../public/shared/tracker-trading-engine.js');
 const result=scanner.scan(example);
