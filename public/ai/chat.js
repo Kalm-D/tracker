@@ -1,4 +1,4 @@
-(async function(){
+window.TrackerAIChatReady=(async function(){
 'use strict';
 const cfg=window.TRACKER_AI_CONFIG;if(!cfg?.enabled)return;
 function bindTickerActions(){

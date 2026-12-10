@@ -1,5 +1,4 @@
-/* Extracted from Tracker 007e5c36. Arithmetic and thresholds unchanged.
- * Inputs are explicit so the browser and historical runner use the same code. */
+/* Shared deterministic engine. The historical runner defaults to the frozen v1 profile. */
 (function(root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -7,6 +6,17 @@
 })(globalThis, function() {
   'use strict';
   const VERSION = 'tracker-007e5c36-pure-v1';
+  const QUANT_VERSION = 'tracker-quant-v2';
+  const quant = cfg => cfg?.engineVersion === QUANT_VERSION;
+  const SCORE_PROFILES = Object.freeze({
+    UPTREND: Object.freeze([.22,.27,.16,.16,.12,.07,100]),
+    EARLY_RECOVERY: Object.freeze([.25,.23,.14,.14,.18,.06,100]),
+    SIDEWAY: Object.freeze([.22,.17,.13,.16,.24,.08,90]),
+    DISTRIBUTION: Object.freeze([.22,.12,.12,.13,.33,.08,72]),
+    DOWNTREND: Object.freeze([.22,.10,.10,.16,.35,.07,65]),
+    CAPITULATION: Object.freeze([.20,.10,.10,.15,.38,.07,60])
+  });
+  const STATIC_PROFILE = Object.freeze([.22,.22,.16,.16,.16,.08,100]);
   const DEFAULTS = Object.freeze({minValueB:3,minVol:100000,minPrice:5000,minActiveRatio:1,
     maxHighGap:0.25,minLowLift:0.30,slopeDays:20,leaderRS:70,earlyRS:45,
     benchmarkTicker:'VNINDEX',baseDays:60,nearPivotPct:0.05,breakVolMultiple:1.5});
@@ -50,7 +60,21 @@
       return now / prev - 1;
     }
 
-    function computeMarketRegime(benchmark, metrics = []) {
+    function countDistributionDays(benchmark) {
+      const start = Math.max(1, benchmark.length - 25);
+      let count = 0, recoveryPeak = -Infinity;
+      for (let i = benchmark.length - 1; i >= start; i--) {
+        const row = benchmark[i], prev = benchmark[i - 1];
+        const baseVol = avg(benchmark.slice(Math.max(0, i - 50), i).map(x => x.volume));
+        const drop = pctDistance(row.close, prev.close);
+        if (Number.isFinite(drop) && drop <= -.002 + 1e-12 && Number.isFinite(row.volume) && row.volume > 0 &&
+            (row.volume > prev.volume || row.volume > baseVol) && recoveryPeak <= row.close * 1.05 + 1e-10) count++;
+        recoveryPeak = Math.max(recoveryPeak, row.close);
+      }
+      return count;
+    }
+
+    function computeMarketRegime(benchmark, metrics = [], cfg) {
       if (!benchmark || benchmark.length < 210) {
         return {
           key: "UNKNOWN",
@@ -92,7 +116,7 @@
       const bounceFromLow63 = Number.isFinite(low63) ? close / low63 - 1 : NaN;
       const range20 = max(highs.slice(-20)) / Math.max(1, min(lows.slice(-20))) - 1;
       const avgVol50 = avg(vols.slice(-50));
-      const distributionDays = benchmark.slice(-25).filter((x, i, arr) => {
+      const distributionDays = quant(cfg) ? countDistributionDays(benchmark) : benchmark.slice(-25).filter((x, i, arr) => {
         if (i === 0) return false;
         const prev = arr[i - 1];
         return x.close < prev.close && x.volume > avgVol50 * 1.10;
@@ -104,11 +128,14 @@
         return gain >= 0.012 && x.volume >= avgVol50 * 1.05 && close > m20;
       });
 
-      const liquid = metrics.filter(x => x.liquidityPass);
-      const baseSet = liquid.length ? liquid : metrics;
-      const breadth50 = baseSet.length ? baseSet.filter(x => x.close > x.m50).length / baseSet.length : NaN;
-      const breadth150 = baseSet.length ? baseSet.filter(x => x.close > x.m150).length / baseSet.length : NaN;
-      const breadth200 = baseSet.length ? baseSet.filter(x => x.close > x.m200).length / baseSet.length : NaN;
+      const regimeMetrics = quant(cfg) ? metrics.filter(m => m.historyTier !== 'short' && !m.quantSignalBlocked) : metrics;
+      const liquid = regimeMetrics.filter(x => x.liquidityPass);
+      const baseSet = liquid.length ? liquid : regimeMetrics;
+      function breadth(field) {
+        const eligible = quant(cfg) ? baseSet.filter(m => Number.isFinite(m[field])) : baseSet;
+        return eligible.length ? eligible.filter(m => m.close > m[field]).length / eligible.length : NaN;
+      }
+      const breadth50 = breadth('m50'), breadth150 = breadth('m150'), breadth200 = breadth('m200');
       const advancers20 = baseSet.length ? baseSet.filter(x => Number.isFinite(x.stock20) && x.stock20 > 0).length / baseSet.length : NaN;
       const rsSurvivors = metrics.filter(x => x.survivorPass).length;
       const distributionWarnings = metrics.filter(x => x.distributionPass).length;
@@ -192,9 +219,49 @@
       };
     }
 
+    function excessReturn(arr, benchByDay, days) {
+      const end = arr.at(-1), start = arr.at(-days-1);
+      if (!end || !start) return NaN;
+      const benchEnd = benchByDay.get(end.date), benchStart = benchByDay.get(start.date);
+      if (!Number.isFinite(benchEnd) || !Number.isFinite(benchStart) || benchStart <= 0 || start.close <= 0) return NaN;
+      return end.close / start.close - benchEnd / benchStart;
+    }
+
+    function riskAdjustedStrength(closes, excess, days = 63) {
+      if (!Number.isFinite(excess) || closes.length <= days) return NaN;
+      let n = 0, mean = 0, m2 = 0;
+      for (let i = closes.length - days; i < closes.length; i++) {
+        if (closes[i-1] <= 0 || !Number.isFinite(closes[i-1]) || !Number.isFinite(closes[i])) return NaN;
+        const r = closes[i] / closes[i-1] - 1, d = r - mean;
+        mean += d / ++n;
+        m2 += d * (r - mean);
+      }
+      const std = Math.sqrt(m2 / (n - 1));
+      return std > 1e-12 ? excess / (std * Math.sqrt(n)) : NaN;
+    }
+
+    function assignQuantRanks(group, key, field) {
+      const ranked = group.filter(m => Number.isFinite(m[key])).sort((a,b) => a[key] - b[key]);
+      for (const m of group) m[field] = NaN;
+      for (let lo = 0; lo < ranked.length;) {
+        let hi = lo + 1;
+        while (hi < ranked.length && ranked[hi][key] === ranked[lo][key]) hi++;
+        const percentile = ranked.length === 1 ? 50 : Math.round(100 * (lo + hi - 1) / (2 * (ranked.length - 1)));
+        for (let i = lo; i < hi; i++) ranked[i][field] = percentile;
+        lo = hi;
+      }
+    }
+
     function computeMetrics(series, cfg, quality) {
       const benchmark = series.get(cfg.benchmarkTicker);
       const benchCloses = benchmark ? benchmark.map(x => x.close) : [];
+      const v2 = quant(cfg), benchByDay = v2 ? new Map((benchmark || []).map(b => [b.date, b.close])) : null;
+      const suspectByTicker = new Map();
+      if (v2 && Array.isArray(quality?.corporateActionWarnings)) for (const w of quality.corporateActionWarnings) {
+        const history = series.get(w?.ticker);
+        if (!history?.length || !w.date || w.date > history.at(-1).date || w.date < history[Math.max(0,history.length-252)].date) continue;
+        if (w.date > (suspectByTicker.get(w.ticker)?.date || '')) suspectByTicker.set(w.ticker, w);
+      }
       const bench3 = ret(benchCloses, 63);
       const bench6 = ret(benchCloses, 126);
       const list = [];
@@ -202,9 +269,11 @@
       for (const [ticker, arr] of series.entries()) {
         if (ticker === cfg.benchmarkTicker || isBenchmarkOrIndexTicker(ticker, cfg.benchmarkTicker)) continue;
         if (!isPlainStockTicker(ticker)) continue;
-        if (arr.length < 210) continue;
+        if (arr.length < (v2 ? 65 : 210)) continue;
+        const short = v2 && arr.length < 210;
         const closes = arr.map(x => x.close), highs = arr.map(x => x.high), lows = arr.map(x => x.low), vols = arr.map(x => x.volume);
         const last = arr.at(-1), close = last.close;
+        const suspect = suspectByTicker.get(ticker) || null;
         const m50 = ma(closes, 50), m150 = ma(closes, 150), m200 = ma(closes, 200);
         const m200Slope = slopeMA(closes, 200, cfg.slopeDays);
         const high52 = max(highs.slice(-252)), low52 = min(lows.slice(-252));
@@ -215,15 +284,17 @@
         const avgValue20B = avg(arr.slice(-20).map(x => x.close * x.volume)) / 1e9;
         const activeRatio60 = arr.slice(-60).filter(x => x.volume > 0).length / Math.min(60, arr.length);
         const stock3 = ret(closes, 63), stock6 = ret(closes, 126);
-        const rs3m = Number.isFinite(bench3) ? stock3 - bench3 : stock3;
-        const rs6m = Number.isFinite(bench6) ? stock6 - bench6 : stock6;
+        const rs3m = v2 ? excessReturn(arr, benchByDay, 63) : Number.isFinite(bench3) ? stock3 - bench3 : stock3;
+        const rs6m = v2 ? excessReturn(arr, benchByDay, 126) : Number.isFinite(bench6) ? stock6 - bench6 : stock6;
+        const adjusted = v2 ? riskAdjustedStrength(closes, rs3m) : NaN;
         const rsRaw = (Number.isFinite(rs3m) ? rs3m * 0.45 : 0) + (Number.isFinite(rs6m) ? rs6m * 0.55 : 0);
         const rsTrend = rs3m - rs6m;
         const liquidityPass = avgValue20B >= cfg.minValueB && avgVol20 >= cfg.minVol && close >= cfg.minPrice && activeRatio60 >= cfg.minActiveRatio;
-        const trendInfo = trendStage(close, m50, m150, m200, m200Slope, highGapPct, lowLiftPct, cfg);
-        const qualityMeta = quality.byTicker.get(ticker) || { status: "UNKNOWN", label: "—", tone: "warn", staleSessions: NaN };
-        const baseInfo = detectBase(arr, cfg, avgVol50, m50);
+        const trendInfo = suspect ? {stage:'Cần kiểm tra điều chỉnh giá',tone:'warn',pass:false} : short ? {stage:'Short-history / IPO Watch',tone:'info',pass:false} : trendStage(close, m50, m150, m200, m200Slope, highGapPct, lowLiftPct, cfg);
+        const qualityMeta = suspect ? {status:'SUSPECT_UNADJUSTED_SPLIT_OR_DIVIDEND',label:'Nghi giá chưa điều chỉnh',tone:'warn',staleSessions:NaN} : quality?.byTicker?.get(ticker) || { status: "UNKNOWN", label: "—", tone: "warn", staleSessions: NaN };
+        const baseInfo = suspect ? {status:'Cần kiểm tra điều chỉnh giá',tone:'warn',pass:false,pivot:NaN} : detectBase(arr, cfg, avgVol50, m50);
         let breakoutInfo = detectBreakout(arr, cfg, baseInfo.pivot, avgVol50);
+        if (v2 && baseInfo.status === "Nền lỗi") breakoutInfo = {status:"Không xác nhận (Nền lỗi)",tone:"bad",pass:false};
         if (!["D0", "D1"].includes(qualityMeta.status)) {
           breakoutInfo = { status: `Không xác nhận (${qualityMeta.label})`, tone: "warn", pass: false };
         }
@@ -231,6 +302,8 @@
         const riskPct = Number.isFinite(stop) && stop < close ? (close - stop) / close : NaN;
         list.push({
           ticker,
+          ...(v2 ? {historyTier:short?'short':'full', quantSignalBlocked:!!suspect, quantDataWarning:suspect, bars:arr.length, m20:ma(closes,20), rsi14:rsiValue(closes), riskAdjustedRs:adjusted,
+                   rsRankingValue:suspect ? NaN : cfg.rsMode==='risk-adjusted' ? adjusted : short ? rs3m : Number.isFinite(rs3m)&&Number.isFinite(rs6m) ? rsRaw : NaN} : {}),
           exchange: last.exchange,
           sector: last.sector,
           date: last.date,
@@ -248,21 +321,53 @@
         });
       }
 
-      const sortedByRs = [...list].sort((a,b) => a.rsRaw - b.rsRaw);
-      const n = Math.max(1, sortedByRs.length - 1);
-      sortedByRs.forEach((m, idx) => { m.rsPercentile = Math.round((idx / n) * 100); });
+      if (v2) {
+        const shortlist = list.filter(m => m.historyTier === 'short');
+        assignQuantRanks(list.filter(m => m.historyTier !== 'short'), 'rsRankingValue', 'rsPercentile');
+        assignQuantRanks(shortlist, 'rsRankingValue', 'rsShortPercentile');
+        for (const m of shortlist) m.rsPercentile = NaN;
+      } else {
+        const sortedByRs = [...list].sort((a,b) => a.rsRaw - b.rsRaw);
+        const n = Math.max(1, sortedByRs.length - 1);
+        sortedByRs.forEach((m, idx) => { m.rsPercentile = Math.round((idx / n) * 100); });
+      }
 
       for (const m of list) {
         m.leaderPass = m.liquidityPass && m.trendPass && m.rsPercentile >= cfg.leaderRS && m.rs3m > 0 && m.rs6m > 0;
         m.earlyPass = m.liquidityPass && m.trendPass && !m.leaderPass && m.rsPercentile >= cfg.earlyRS && (m.rsTrend > 0 || m.rs3m > 0);
         m.anyRsPass = m.leaderPass || m.earlyPass;
-        Object.assign(m, classifyMultiRegimeSetups(m, cfg));
+        if (m.historyTier === 'short' || m.quantSignalBlocked) {
+          Object.assign(m,{setupScore:0, setupSummary:m.quantSignalBlocked?'Cần kiểm tra điều chỉnh giá':'Short-history / IPO Watch', setupTone:m.quantSignalBlocked?'warn':'info', setupList:'',
+            breakoutPass:false, breakoutStatus:m.quantSignalBlocked?'Chưa xác nhận (nghi chưa điều chỉnh)':'Chỉ theo dõi (lịch sử ngắn)', breakoutTone:'info', basePass:false,
+            sepaBreakoutPass:false, donchianPass:false, darvasPass:false,stageTransitionPass:false,wyckoffPass:false,
+            meanReversionPass:false,survivorPass:false,distributionPass:false,avoidPass:false,
+            rsi2:rsiValue(m.rows.map(b=>b.close),2)});
+        } else Object.assign(m, classifyMultiRegimeSetups(m, cfg));
       }
 
       return list;
     }
 
     function rsiValue(closes, period = 14) {
+      if (!closes || !Number.isInteger(period) || period < 1 || closes.length <= period || !Number.isFinite(closes[0])) return NaN;
+      let gain = 0, loss = 0;
+      for (let i = 1; i < closes.length; i++) {
+        if (!Number.isFinite(closes[i])) return NaN;
+        const d = closes[i] - closes[i-1];
+        if (!Number.isFinite(d)) return NaN;
+        const up = Math.max(0, d), down = Math.max(0, -d);
+        if (i <= period) {
+          gain += up / period;
+          loss += down / period;
+        } else {
+          gain = (gain * (period-1) + up) / period;
+          loss = (loss * (period-1) + down) / period;
+        }
+      }
+      return loss === 0 ? gain === 0 ? 50 : 100 : 100 - 100 / (1 + gain / loss);
+    }
+
+    function legacyRsiValue(closes, period = 14) {
       if (!closes || closes.length <= period) return NaN;
       let gains = 0, losses = 0;
       for (let i = closes.length - period; i < closes.length; i++) {
@@ -312,6 +417,19 @@
       return ok ? points : 0;
     }
 
+    function positionSizing({accountNav, riskPerTradePct = .01, entry, stop, avgVol20} = {}) {
+      const lotSize = 100, empty = {suggestedShares:null, positionValue:null, riskBudget:null, plannedRisk:null,
+        liquidityWarning:null, liquidityLimitShares:null, riskPerTradePct:Number.isFinite(riskPerTradePct)?riskPerTradePct:null,lotSize};
+      if (![accountNav,riskPerTradePct,entry,stop].every(Number.isFinite) || accountNav <= 0 || riskPerTradePct <= 0 ||
+          riskPerTradePct > 1 || entry <= 0 || stop <= 0 || stop >= entry) return empty;
+      const risk = entry - stop, riskBudget = accountNav * riskPerTradePct;
+      const suggestedShares = Math.floor(Math.min(riskBudget / risk, accountNav / entry) / lotSize) * lotSize;
+      if (!Number.isSafeInteger(suggestedShares)) return empty;
+      const liquidityLimitShares = Number.isFinite(avgVol20) && avgVol20 > 0 ? avgVol20 * .05 : null;
+      return {...empty, suggestedShares, positionValue:suggestedShares * entry, riskBudget, plannedRisk:suggestedShares * risk,
+        liquidityWarning:liquidityLimitShares === null ? null : suggestedShares > liquidityLimitShares, liquidityLimitShares};
+    }
+
     function riskEngine(m, ctx = {}) {
       const arr = m.rows || [];
       const close = m.close;
@@ -327,13 +445,18 @@
 
       const candidates = [m.stop, pivotStop, swingLow20, swingLow10, maStop, atrStop].filter(x => Number.isFinite(x) && x > 0 && x < close);
       const stop = candidates.length ? Math.max(...candidates) : m.stop;
-      const riskPct = Number.isFinite(stop) && stop < close ? (close - stop) / close : NaN;
-      const target1 = Number.isFinite(pivot) && pivot > 0 ? pivot * 1.15 : close * 1.15;
-      const target2 = Number.isFinite(pivot) && pivot > 0 ? pivot * 1.25 : close * 1.25;
+      const v2 = quant(ctx);
+      const entry = v2 && ctx.entry !== undefined ? ctx.entry : close;
+      const riskPct = Number.isFinite(stop) && stop < entry && (!v2 || stop > 0) ? (entry - stop) / entry : NaN;
+      if (v2 && m.quantSignalBlocked) return {atr14,atrPct,stop:NaN,riskPct:NaN,target1:NaN,target2:NaN,rr1:NaN,rr2:NaN,
+        riskScore:NaN,riskLabel:'Cần kiểm tra điều chỉnh giá',riskTone:'warn',entry:NaN,targetBasis:'2R/3R',atrRiskMultiple:NaN,positionSizing:positionSizing()};
+      const unitRisk = Number.isFinite(entry) && Number.isFinite(stop) && stop > 0 && entry > stop ? entry - stop : NaN;
+      const target1 = v2 ? entry + 2 * unitRisk : Number.isFinite(pivot) && pivot > 0 ? pivot * 1.15 : close * 1.15;
+      const target2 = v2 ? entry + 3 * unitRisk : Number.isFinite(pivot) && pivot > 0 ? pivot * 1.25 : close * 1.25;
       const reward1Pct = target1 / close - 1;
       const reward2Pct = target2 / close - 1;
-      const rr1 = Number.isFinite(riskPct) && riskPct > 0 ? reward1Pct / riskPct : NaN;
-      const rr2 = Number.isFinite(riskPct) && riskPct > 0 ? reward2Pct / riskPct : NaN;
+      const rr1 = v2 ? (target1-entry) / unitRisk : Number.isFinite(riskPct) && riskPct > 0 ? reward1Pct / riskPct : NaN;
+      const rr2 = v2 ? (target2-entry) / unitRisk : Number.isFinite(riskPct) && riskPct > 0 ? reward2Pct / riskPct : NaN;
 
       let score = 100;
       if (!Number.isFinite(riskPct)) score = 35;
@@ -361,7 +484,9 @@
       else if (score >= 40) { label = "Risk cao"; tone = "warn"; }
       else { label = "Tránh / quá rủi ro"; tone = "bad"; }
 
-      return { atr14, atrPct, stop, riskPct, target1, target2, rr1, rr2, riskScore: score, riskLabel: label, riskTone: tone };
+      return { atr14, atrPct, stop, riskPct, target1, target2, rr1, rr2, riskScore: score, riskLabel: label, riskTone: tone,
+        ...(v2 ? { entry, targetBasis:'2R/3R', atrRiskMultiple:atr14>0 ? unitRisk/atr14 : NaN,
+          positionSizing:positionSizing({accountNav:ctx.accountNav,riskPerTradePct:ctx.riskPerTradePct,entry,stop,avgVol20:m.avgVol20}) } : {}) };
     }
 
     function marketFitScoreFor(regimeKey, m) {
@@ -441,21 +566,18 @@
 
     function applyCompositeScores(metrics, regime, cfg) {
       for (const m of metrics) {
-        const risk = riskEngine(m);
+        const risk = riskEngine(m, cfg);
         Object.assign(m, risk);
         m.trendScore = deriveTrendScore(m);
-        m.rsScore = deriveRsScore(m);
+        m.rsScore = quant(cfg) && !Number.isFinite(m.rsPercentile) ? 0 : deriveRsScore(m);
         m.volumeScore = deriveVolumeScore(m, cfg);
         m.marketFitScore = marketFitScoreFor(regime?.key, m);
         m.liquidityScore = m.liquidityPass ? 100 : Math.max(0, Math.round(m.volumeScore * 0.55));
-        const raw =
-          m.marketFitScore * 0.22 +
-          m.setupScore * 0.22 +
-          m.trendScore * 0.16 +
-          m.rsScore * 0.16 +
-          m.riskScore * 0.16 +
-          m.volumeScore * 0.08;
-        let total = Math.round(raw);
+        const profile = quant(cfg) && cfg.scoreMode === 'regime' && Object.hasOwn(SCORE_PROFILES,regime?.key) ? SCORE_PROFILES[regime.key] : STATIC_PROFILE;
+        const raw = m.marketFitScore * profile[0] + m.setupScore * profile[1] + m.trendScore * profile[2] +
+          m.rsScore * profile[3] + m.riskScore * profile[4] + m.volumeScore * profile[5];
+        let total = Math.min(profile[6], Math.round(raw));
+        if (quant(cfg)) m.scoreProfile = profile === STATIC_PROFILE ? 'STATIC' : regime.key;
         if (m.distributionPass || m.avoidPass) total = Math.min(total, 48);
         if (!m.liquidityPass) total = Math.min(total, 42);
         if (m.dataQuality && !["D0", "D1"].includes(m.dataQuality)) total = Math.min(total, 60);
@@ -473,6 +595,11 @@
         else if (m.avoidPass || m.riskScore < 40) m.trackerAction = "Tránh";
         else if (m.trackerGrade === "B") m.trackerAction = "Theo dõi";
         else m.trackerAction = "Quan sát / chưa đủ";
+        if (m.historyTier === 'short' || m.quantSignalBlocked) {
+          m.trackerScore = NaN;
+          m.trackerGrade = m.quantSignalBlocked ? "Data Check" : "IPO Watch";
+          m.trackerAction = m.quantSignalBlocked ? "Chưa lập tín hiệu / kiểm tra giá điều chỉnh" : "Chỉ theo dõi / thiếu MA dài hạn";
+        }
       }
     }
 
@@ -485,7 +612,7 @@
       const close = m.close;
       const m10 = ma(closes, 10);
       const m20 = ma(closes, 20);
-      const rsi2 = rsiValue(closes, 2);
+      const rsi2 = (quant(cfg) ? rsiValue : legacyRsiValue)(closes, 2);
       const high20 = max(highs.slice(-20));
       const high55 = max(highs.slice(-55));
       const priorHigh20 = max(highs.slice(-21, -1));
@@ -651,7 +778,74 @@
       return { stage: "Trung tính", tone: "warn", pass: false };
     }
 
+    function detectContractions(base, span = 2) {
+      const turns = [];
+      for (let i = span; i < base.length - span; i++) {
+        const h = base[i].high, l = base[i].low;
+        let up = true, down = true;
+        for (let j = i-span; j <= i+span; j++) {
+          if (i === j) continue;
+          if (j < i ? h <= base[j].high : h < base[j].high) up = false;
+          if (j < i ? l >= base[j].low : l > base[j].low) down = false;
+        }
+        if (up === down) continue;
+        const type = up ? 'H' : 'L', price = up ? h : l, last = turns.at(-1);
+        if (last?.type === type) {
+          if (up ? price > last.price : price < last.price) turns[turns.length-1] = {type,price,i};
+        } else turns.push({type,price,i});
+      }
+      const legs = [];
+      for (let i = 1; i < turns.length; i++) {
+        const top = turns[i-1], bottom = turns[i];
+        if (top.type === 'H' && bottom.type === 'L' && top.price > bottom.price && bottom.price > 0) {
+          const volume = avg(base.slice(top.i+1,bottom.i+1).map(r=>r.volume));
+          const depth = 1 - bottom.price / top.price;
+          if (depth >= .015 && Number.isFinite(volume)) legs.push({depth,volume,highIndex:top.i,lowIndex:bottom.i});
+        }
+      }
+      return legs;
+    }
+
+    function detectQuantBase(arr, cfg, m50) {
+      if (arr.length < 22) return {status:'Chưa đủ dữ liệu nền',tone:'warn',pass:false,pivot:NaN};
+      const n = Math.max(21, Math.min(252, Number.isInteger(cfg.baseDays)?cfg.baseDays:60));
+      const start = Math.max(1, arr.length-1-n), base = arr.slice(start,-1), last = arr.at(-1);
+      const high = max(base.map(r=>r.high)), low = min(base.map(r=>r.low));
+      const pivot = high, range = high / low - 1, baseVol = avg(arr.slice(-51,-1).map(r=>r.volume));
+      // Entire detection window ends at T-1; a heavy selloff at T also invalidates a candidate.
+      const typicalBand = {HOSE:.07,HNX:.10,UPCOM:.15};
+      let volumeSum = 0, trSum = 0;
+      const tr = i => trueRange(arr[i],arr[i-1].close);
+      for (let i = Math.max(0,start-50); i < start; i++) volumeSum += arr[i].volume;
+      for (let i = Math.max(1,start-14); i < start; i++) trSum += tr(i);
+      for (let i = start; i < arr.length; i++) {
+        const previous = arr[i-1], row = arr[i];
+        const atr = i >= 15 ? trSum/14 : NaN;
+        const fallback = typicalBand[String(row.exchange || '').toUpperCase()] || .065;
+        const threshold = Number.isFinite(atr) && previous.close > 0 ? Math.max(.05, 2.5 * atr/previous.close) : fallback;
+        const runningVolume = volumeSum/Math.min(i,50), decline = 1-row.close/previous.close;
+        if (decline > threshold && runningVolume > 0 && row.volume > 1.8 * runningVolume) {
+          return {status:'Nền lỗi',tone:'bad',pass:false,pivot,failThreshold:threshold,failDate:row.date};
+        }
+        volumeSum += row.volume - (i >= 50 ? arr[i-50].volume : 0);
+        trSum += tr(i) - (i >= 15 ? tr(i-14) : 0);
+      }
+      const contractions = detectContractions(base), recent = contractions.slice(-3), tail = recent.at(-1);
+      const chain = recent.length >= 2 && recent.every((l,i) => !i || l.depth < .90 * recent[i-1].depth);
+      const lowerVolume = tail && tail.volume <= .88 * recent[0].volume && baseVol > 0 && tail.volume <= .8*baseVol;
+      const recentTail = tail && tail.lowIndex >= base.length - 21;
+      const near = !Number.isFinite(m50) || last.close > m50*.94;
+      const dry20 = avg(base.slice(-10).map(r=>r.volume)) < .88*avg(base.slice(-30,-10).map(r=>r.volume));
+      const b20 = base.slice(-20), tight20 = max(b20.map(r=>r.high)) / min(b20.map(r=>r.low)) - 1 < .12;
+      const details = {pivot,contractions:recent.map(r=>({depth:r.depth,volume:r.volume,from:base[r.highIndex].date,to:base[r.lowIndex].date}))};
+      if (chain && lowerVolume && recentTail && near && range < .35) return {...details,status:'Có dấu hiệu VCP',tone:'purple',pass:true};
+      if ((tight20 || range < .18) && dry20) return {...details,status:'Nền chặt',tone:'good',pass:true};
+      if (range < .30 && near) return {...details,status:'Đang tạo nền',tone:'info',pass:true};
+      return {...details,status:'Không có nền',tone:'warn',pass:false};
+    }
+
     function detectBase(arr, cfg, avgVol50, m50) {
+      if (quant(cfg)) return detectQuantBase(arr, cfg, m50);
       const n = Math.min(cfg.baseDays, arr.length);
       const base = arr.slice(-n);
       const highs = base.map(x => x.high), lows = base.map(x => x.low), closes = base.map(x => x.close), vols = base.map(x => x.volume);
@@ -681,8 +875,9 @@
     function detectBreakout(arr, cfg, pivot, avgVol50) {
       const last = arr.at(-1);
       if (!Number.isFinite(pivot) || !last) return { status: "Chưa có pivot", tone: "warn", pass: false };
+      if (quant(cfg)) avgVol50 = avg(arr.slice(-51,-1).map(r=>r.volume));
       const dist = last.close / pivot - 1;
-      if (last.close > pivot && last.volume >= avgVol50 * cfg.breakVolMultiple) return { status: "Breakout có volume", tone: "good", pass: true };
+      if (last.close > pivot && (!quant(cfg)||avgVol50 > 0) && last.volume >= avgVol50 * cfg.breakVolMultiple) return { status: "Breakout có volume", tone: "good", pass: true };
       if (last.close > pivot) return { status: "Vượt pivot volume yếu", tone: "warn", pass: true };
       if (dist >= -cfg.nearPivotPct) return { status: "Gần pivot", tone: "info", pass: true };
       return { status: "Chưa gần điểm mua", tone: "warn", pass: false };
@@ -697,5 +892,5 @@
     }
 
 
-  return { VERSION, DEFAULTS, isPlainStockTicker, isBenchmarkOrIndexTicker, buildSeries, avg, max, min, ma, ret, slopeMA, computeMarketRegime, computeMetrics, rsiValue, downDayCount, trueRange, atrValue, pctDistance, clamp, scoreFromBool, riskEngine, marketFitScoreFor, deriveTrendScore, deriveVolumeScore, deriveRsScore, applyCompositeScores, classifyMultiRegimeSetups, m50Safe, trendStage, detectBase, detectBreakout, riskStop };
+  return { VERSION, QUANT_VERSION, SCORE_PROFILES, DEFAULTS, countDistributionDays, detectContractions, riskAdjustedStrength, positionSizing, isPlainStockTicker, isBenchmarkOrIndexTicker, buildSeries, avg, max, min, ma, ret, slopeMA, computeMarketRegime, computeMetrics, rsiValue, downDayCount, trueRange, atrValue, pctDistance, clamp, scoreFromBool, riskEngine, marketFitScoreFor, deriveTrendScore, deriveVolumeScore, deriveRsScore, applyCompositeScores, classifyMultiRegimeSetups, m50Safe, trendStage, detectBase, detectBreakout, riskStop };
 });

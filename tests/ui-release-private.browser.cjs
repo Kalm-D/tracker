@@ -57,6 +57,10 @@ const server=http.createServer((req,res)=>{
    assert.equal(seen.some(x=>x.startsWith('market/')),false);
    deny=false;await field.fill('synthetic-test');await page.getByRole('button',{name:'Đăng nhập Owner',exact:true}).click();
    await page.locator('#uiPreviewSummary[data-state=fresh]').waitFor();
+   assert.equal(await page.locator('#quantProfile').inputValue(),'trial');
+   await page.waitForFunction(()=>TrackerDataBridge.getState().analysisContext?.engineVersion===TrackerEngine.QUANT_VERSION);
+   assert.match(await page.evaluate(()=>TrackerDataBridge.getState().analysisContext.cohortId),/^sha256:/);
+
    assert.match(await page.locator('#uiPreviewSummary').innerText(),/Owner/);
    assert.equal(await field.inputValue(),'');
    assert.equal(await page.evaluate(()=>!!localStorage.getItem('fixture-owner-token')),false);
@@ -66,6 +70,13 @@ const server=http.createServer((req,res)=>{
    await page.locator(lab).click();
    await page.locator('#t140-v2lab .ui-preview-lab-chart canvas').first().waitFor();
    assert.equal(await page.evaluate(()=>TrackerDataBridge.getState().dataMeta.isDemo),false);
+   await page.locator('#quantProfile').selectOption('legacy');
+   await page.waitForFunction(()=>document.querySelector('#quantProgress')?.textContent.includes('Công thức cũ'));
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('trackerQuantPrefs_v1')).quantProfile),'legacy');
+   await page.locator('#quantProfile').selectOption('trial');
+   await page.waitForFunction(()=>document.querySelector('#quantProgress')?.textContent.includes('Quant v2'));
+   assert.equal(await page.locator('#quantConfig').getByText(/Bản thử/).count(),0);
+
    await page.getByRole('button',{name:'Chi tiết',exact:true}).click();
    breakMarket=true;
    await page.getByRole('button',{name:'Kiểm tra phiên mới',exact:true}).click();

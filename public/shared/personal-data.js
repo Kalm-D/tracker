@@ -29,10 +29,60 @@
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)));
     return {rows:checked.rows,meta:{...m,validation:checked.validation,snapshotId:'sha256:'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join(''),hashBasis:'json-stringify-utf8-v1',personalUseOnly:true,quality:quality.assess(m,now)}};
   }
+  async function prepareDecoded(decoded,options,onProgress){
+    let payload=decoded.payload;
+    if(decoded.kind==='csv'){
+      const parser=options.parseCsv;
+      if(typeof parser!=='function')throw Error('Thiếu công cụ đọc CSV.');
+      const rows=parser(decoded.text,onProgress);
+      const asOf=rows.reduce((last,r)=>r.date>last?r.date:last,'');
+      payload={meta:{schema:'shared-market-v1',isDemo:false,asOf,source:'CSV cá nhân',snapshotKind:'PERSONAL_IMPORT',rowCount:rows.length,adjustmentMode:'unknown',volumeDefinitionVerified:false},rows};
+    }
+    return prepare(payload,options);
+  }
+  // Giữ nguyên database/key v1 để bản tệp đã lưu trên iPhone vẫn đọc được.
   function store(indexedDB){
     let opening;
-    async function db(){if(!indexedDB)throw Error('Trình duyệt không cho lưu dữ liệu.');if(!opening)opening=new Promise((resolve,reject)=>{const r=indexedDB.open('tracker_personal_files_v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Đóng tab Tracker cũ rồi thử lại.'));}).catch(e=>{opening=null;throw e;});return opening;}
-    return {async get(){const d=await db();return new Promise((resolve,reject)=>{const r=d.transaction('files').objectStore('files').get('latest');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});},async put(value){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('files','readwrite');tx.objectStore('files').put(value,'latest');tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Không đủ dung lượng lưu trên thiết bị.'));});}};
+    async function db(){
+      if(!indexedDB)throw Error('Trình duyệt không cho lưu dữ liệu.');
+      if(!opening)opening=new Promise((resolve,reject)=>{
+        const request=indexedDB.open('tracker_personal_files_v1',1);
+        let blocked=false;
+        request.onupgradeneeded=()=>{
+          if(!request.result.objectStoreNames.contains('files'))request.result.createObjectStore('files');
+        };
+        request.onsuccess=()=>{
+          const handle=request.result;
+          if(blocked){handle.close();return;}
+          handle.onversionchange=()=>{handle.close();opening=null;};
+          resolve(handle);
+        };
+        request.onerror=()=>reject(request.error);
+        request.onblocked=()=>{blocked=true;reject(Error('Đóng tab Tracker cũ rồi thử lại.'));};
+      }).catch(error=>{opening=null;throw error;});
+      return opening;
+    }
+    return {
+      async get(){
+        const handle=await db();
+        return new Promise((resolve,reject)=>{
+          const tx=handle.transaction('files'),request=tx.objectStore('files').get('latest');
+          tx.oncomplete=()=>resolve(request.result);
+          tx.onerror=()=>reject(tx.error);
+          tx.onabort=()=>reject(tx.error||Error('Không đọc được bản lưu.'));
+        });
+      },
+      async put(value){
+        const handle=await db();
+        return new Promise((resolve,reject)=>{
+          const tx=handle.transaction('files','readwrite');
+          tx.objectStore('files').put(value,'latest');
+          tx.oncomplete=()=>resolve();
+          tx.onerror=()=>reject(tx.error);
+          tx.onabort=()=>reject(tx.error||Error('Không đủ dung lượng lưu trên thiết bị.'));
+        });
+      }
+    };
   }
-  return {MAX_BYTES,MAX_ROWS,decode,prepare,store};
+  return {MAX_BYTES,MAX_ROWS,decode,prepare,prepareDecoded,store};
 });

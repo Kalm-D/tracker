@@ -8,27 +8,32 @@
   const input=panel.querySelector('input'),restore=panel.querySelector('button'),status=panel.querySelector('[role=status]'),limits=panel.querySelector('#personalLimits');
   let busy=false,loaded=false;
   const message=text=>{status.textContent=text;};
-  function decode(bytes,name){return new Promise((resolve,reject)=>{let worker,timer;
-    const finish=(value,error)=>{clearTimeout(timer);worker?.terminate();error?reject(error):resolve(value);};
-    try{worker=new Worker(new URL('./personal-worker.js',document.querySelector('script[src*="personal-ui.js"]').src));worker.onmessage=e=>e.data.ok?finish(e.data.result):finish(null,Error(e.data.error));worker.onerror=()=>finish(null,Error('Không đọc được tệp trong worker; thử tải lại trang.'));timer=setTimeout(()=>finish(null,Error('Đọc tệp quá lâu; giữ nguyên bản trước.')),90000);worker.postMessage({bytes,name},[bytes]);}
-    catch(error){worker?.terminate();try{resolve(api.decode(bytes,name,window.fflate));}catch(e){reject(e);}}
-  });}
+  const TOOL_PHASE={unpacking:'Đang giải nén',parsing:'Đang đọc CSV',checking:'Đang kiểm định',fallback:'Đang xử lý ở chế độ tương thích'};
+  function progress(detail){
+    const text=TOOL_PHASE[detail.phase]||'Đang xử lý';
+    message(text+(Number.isFinite(detail.percent)?' · '+detail.percent+'%':'')+'…');
+    window.dispatchEvent(new CustomEvent('tracker-pipeline-progress',{detail:{...detail,source:'personal'}}));
+  }
+  async function readFile(file){
+    const prepare=async ({blob,name})=>{
+      const decoded=api.decode(await blob.arrayBuffer(),name,window.fflate);
+      return api.prepareDecoded(decoded,{parseCsv:window.TrackerFilePipeline?.parseCsv||parseCsv,inflate:SharedMarketData.inflate,quality:TrackerDataQuality,crypto:window.crypto});
+    };
+    if(!window.TrackerWorkerClient)return prepare({blob:file,name:file.name});
+    return window.TrackerWorkerClient.run('personal-file',{blob:file,name:file.name},prepare,{onProgress:progress});
+  }
   async function load(file,save){
     if(busy)return;busy=true;input.disabled=restore.disabled=true;
     try{
       if(file.size>api.MAX_BYTES)throw Error('Tệp vượt giới hạn 64 MB.');
       message('Đang đọc và kiểm định tệp trên thiết bị…');
-      const bytes=await file.arrayBuffer(),decoded=await decode(bytes,file.name);
-      let payload=decoded.payload;
-      if(decoded.kind==='csv'){
-        const rows=parseCsv(decoded.text);const asOf=rows.reduce((d,r)=>r.date>d?r.date:d,'');
-        payload={meta:{schema:'shared-market-v1',isDemo:false,asOf,source:'CSV cá nhân',snapshotKind:'PERSONAL_IMPORT',rowCount:rows.length,adjustmentMode:'unknown',volumeDefinitionVerified:false},rows};
-      }
-      const result=await api.prepare(payload,{inflate:SharedMarketData.inflate,quality:TrackerDataQuality,crypto:window.crypto});
-      const before=TrackerDataBridge.getState().dataMeta?.asOf;
-      if(before&&result.meta.asOf<before)throw Error('Tệp lùi phiên so với bản đang dùng; giữ bản trước.');
+      const result=await readFile(file);
+      const before=TrackerDataBridge.getState().dataMeta;
+      if(before?.isDemo!==true&&before?.asOf&&result.meta.asOf<before.asOf)throw Error('Tệp lùi phiên so với bản đang dùng; giữ bản trước.');
       await new Promise(resolve=>setTimeout(resolve,0));
-      TrackerDataBridge.loadRows(result.rows,'Tệp cá nhân · '+result.meta.asOf,result.meta);loaded=true;
+      const applied=await TrackerDataBridge.loadRows(result.rows,'Tệp cá nhân · '+result.meta.asOf,result.meta);
+      if(!applied)throw Error('Tracker không nạp được dữ liệu đã kiểm tra.');
+      loaded=true;
       const ctx=TrackerDataBridge.getState().analysisContext;
       const base='Phiên '+result.meta.asOf+' · '+result.meta.quality.status+' · '+(ctx?.coverage.eligible??0)+' mã đủ dữ liệu cùng kỳ. ';
       limits.textContent='Nguồn: '+(result.meta.source||'chưa xác định')+'. Giá điều chỉnh/volume: '+(result.meta.adjustmentMode||'chưa xác minh')+' / '+(result.meta.volumeDefinitionVerified?'đã xác minh':'chưa xác minh')+'. '+(result.meta.sourceQualityCounts?.missing||0)+' mã thiếu giá trong cửa sổ yêu cầu. Ngành có ngày nguồn riêng; không coi dữ liệu ngành cũ là mới. Safari có thể thu hồi dữ liệu web; giữ tệp gốc trong ứng dụng Tệp. Không tự cập nhật EOD hoặc đồng bộ giá sang AI.';
