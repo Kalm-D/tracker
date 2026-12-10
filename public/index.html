@@ -8549,11 +8549,12 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     const app=document.querySelector('.app'); const grid=app?.querySelector('.grid'); if(!app||!grid||document.getElementById('tracker140Nav'))return;
     const nav=document.createElement('div'); nav.id='tracker140Nav'; nav.className='tracker140-nav';
     nav.innerHTML=`<button data-v="screener">Screener</button><button data-v="overview" class="active">Market</button><button data-v="watchlist">Watchlist</button><button type="button" id="settingsToggle" aria-expanded="false" aria-controls="settingsChildren">Setting<span class="settings-chevron" aria-hidden="true"></span></button>
-      <button type="button" id="trackerPreviewCsv" aria-controls="dataCenterPanel" aria-expanded="false">Nhập CSV / Data Center</button><div id="settingsChildren" role="group" aria-labelledby="settingsToggle" hidden>
+      <div id="settingsChildren" role="group" aria-labelledby="settingsToggle" hidden>
+        <button type="button" id="trackerPreviewCsv" aria-controls="dataCenterPanel" aria-expanded="false">Nhập CSV / Data Center</button>
         <button data-v="settings">Display</button><div id="backtestMenu"></div><button data-v="infor">Infor</button>
       </div>`;
     grid.before(nav);
-    nav.querySelector("#trackerPreviewCsv").addEventListener("click",()=>window.TrackerUIOpenCsv?.());
+    nav.querySelector("#trackerPreviewCsv").addEventListener("click",()=>{window.TrackerUIOpenCsv?.();setSettingsExpanded(true);});
     const toggle=nav.querySelector('#settingsToggle');
     toggle.addEventListener('click',()=>setSettingsExpanded(toggle.getAttribute('aria-expanded')!=='true'));
     const ws=document.createElement('div'); ws.id='tracker140Workspace';
