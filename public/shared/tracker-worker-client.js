@@ -2,7 +2,7 @@
   'use strict';
   const api=factory();
   if(typeof module==='object'&&module.exports){module.exports=api;return;}
-  const url=new URL('./tracker-worker.js?v=session-price-1',document.currentScript?.src||new URL('./shared/tracker-worker-client.js',document.baseURI)).href;
+  const url=new URL('./tracker-worker.js?v=bounce-eod-1',document.currentScript?.src||new URL('./shared/tracker-worker-client.js',document.baseURI)).href;
   root.TrackerWorkerClient=api.create({unpackCsv:root.TrackerFilePipeline?.unpackCsvRows,workerFactory:typeof Worker==='function'&&location.protocol!=='file:'?()=>new Worker(url):null});
 })(globalThis,function(){
   'use strict';

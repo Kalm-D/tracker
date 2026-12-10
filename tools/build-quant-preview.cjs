@@ -13,18 +13,14 @@ fs.writeFileSync(index,html
   .replace(ai,'<script>window.TRACKER_AI_CONFIG=Object.freeze({enabled:false,launchUrl:"https://tracker-ai-free.onrender.com/"});</script>'));
 fs.writeFileSync(path.join(target,'deployment-policy.json'),JSON.stringify(policy,null,2)+'\n');
 // Sandbox-only, reproducible inputs for a manual Trading example. Never a Pages asset.
-const sample=require('../tests/helpers/trading.cjs');
-const methods=['breakout','pullback','bollinger','divergence'];
-const metrics=methods.map((key,i)=>{
-  const m=sample[key](),ticker='Z0'+(i+1);
-  return {...m,ticker,rows:m.rows.map(row=>({...row,ticker}))};
-});
-const watch=metrics[0];
-metrics.push({...watch,ticker:'Z05',setupSummary:'Chờ xác nhận khối lượng',rows:watch.rows.map(row=>({...row,ticker:'Z05',volume:220000}))});
-const example={...sample.runInput(metrics),isDemo:true,dataStatus:'INVALID',meta:{isDemo:true,snapshotKind:'DEMO',asOf:sample.ending}};
-const scanner=require('../public/shared/tracker-trading-engine.js');
+const sample=require('../tests/helpers/bounce.cjs');
+const missing=sample.spring('Z09');missing.rows.forEach(r=>{delete r.valueMatchedVnd;});
+const example=sample.input([sample.spring(),sample.spring('Z02',false),sample.bb(),sample.oversold(),sample.climax(),sample.divergence(),missing]);
+const scanner=require('../public/shared/tracker-bounce-engine.js');
 const result=scanner.scan(example);
-if(result.status!=='demo'||new Set(result.plans.map(x=>x.setup)).size!==methods.length)throw Error('Thiếu mẫu minh họa Trading.');
+const methods=new Set(result.plans.filter(x=>x.status==='TRIGGER').map(x=>x.setup));
+if(result.status!=='demo'||methods.size!==5||!result.plans.some(x=>x.status==='WATCHLIST'))
+  throw Error('Thiếu mẫu đã xác nhận và mẫu chờ của Trading.');
 fs.writeFileSync(path.join(target,'shared/tracker-trading-example.json'),JSON.stringify(example));
 if(fs.existsSync(path.join(target,'data'))||fs.existsSync(path.join(target,'backtest')))throw Error('Bản thử không được có snapshot hoặc mã Backtest riêng.');
 console.log(target);
