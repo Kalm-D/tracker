@@ -101,3 +101,28 @@ test('Lịch và UI deploy dùng một khóa, source gate đứng trước pip/e
   assert.ok(workflow.indexOf('--plan')<workflow.indexOf('pip install'));assert.ok(workflow.indexOf('--publish')<workflow.indexOf('upload-pages-artifact'));
   assert.ok(ui.includes('run-automatic-eod.cjs --ui-only'));assert.ok(!workflow.includes('upload-artifact@'));
 });
+
+
+test('UI phân biệt bằng chứng phát hành, không dùng giờ mở web/giờ tạo dữ liệu thay thế',()=>{
+ const base={asOf:'2026-11-13',snapshotKind:'EOD',source:'DNSE · GIẢ LẬP',snapshotId:'sha256:'+'a'.repeat(64),generatedAt:now.toISOString(),loadedAt:now.toISOString()};
+ assert.match(C.describe(base,Q,now),/Phát hành thành công gần nhất: Chưa xác minh/);
+ const confirmed={...base,publicationVerified:true,publishedAt:'2026-11-13T09:20:00Z',publicationRun:{status:'PUBLISHED',snapshotId:'a'.repeat(64),reason:'PUBLICATION_CONFIRMED'}};
+ assert.match(C.describe(confirmed,Q,now),/Đã phát hành/);
+ assert.doesNotMatch(C.describe({...confirmed,publicationVerified:false},Q,now),/· Đã phát hành/);
+ assert.doesNotMatch(C.describe({...confirmed,publicationRun:{status:'PUBLISHED',snapshotId:'b'.repeat(64)}},Q,now),/· Đã phát hành/);
+ for(const [status,reason,label]of [['SKIPPED','DNSE_PRIVATE_DISABLED','Bỏ qua'],['SKIPPED','NON_TRADING_DAY','Ngày nghỉ'],['SKIPPED','SESSION_NOT_CLOSED','Chưa đến phiên'],['UNCHANGED','NO_NEW_DATA','Không có dữ liệu mới'],['FAILED','UPDATE_FAILED','Cập nhật lỗi']])assert.ok(C.describe({...confirmed,publicationRun:{status,reason}},Q,now).includes(label));
+ assert.match(C.describe({...confirmed,refreshError:true},Q,now),/Dữ liệu cũ/);
+ assert.match(C.describe(confirmed,Q,new Date('2027-01-04T09:00:00Z')),/Phiên hoàn tất dự kiến: Chưa xác minh/);
+ assert.match(C.describe({},Q,new Date('2027-01-04T09:00:00Z')),/Phiên hoàn tất dự kiến: Chưa xác minh/);
+});
+
+test('Tải DNSE nhận status riêng; lỗi nguồn giữ giá trước và không khẳng định phát hành',async()=>{
+ const id='a'.repeat(64),entry={id,file:'snapshots/'+id+'.json.gz',kind:'EOD',tradingDate:'2026-11-13',publishedAt:'2026-11-13T09:20:00Z',publicationVerified:true};
+ const state={},rows=[{ticker:'VNINDEX',date:'2026-11-13'}];let failure=false,missingStatus=false;
+ let result={version:1,status:'PUBLISHED',reason:'PUBLICATION_CONFIRMED',snapshotId:id,checkedAt:now.toISOString()};
+ const app=C.controller({provider:'DNSE',base:'https://fixture.test/',quality:Q,now:()=>now,fetch:async url=>{if(url.endsWith('status.json'))return Response.json(result,{status:missingStatus?404:200});if(failure)throw Error('FIXTURE SOURCE DOWN');return Response.json({version:1,active:entry});},load:async()=>({rows,meta:{asOf:entry.tradingDate,snapshotId:'sha256:'+id,isDemo:false,snapshotKind:'EOD',sourceProviders:['DNSE']}}),bridge:{getState:()=>state,loadRows(r,m,meta){state.rawRows=r;state.dataMeta=meta;return true;}}});
+ const m=await app.refresh();assert.equal(m.publishedAt,entry.publishedAt);assert.equal(m.personalUseOnly,true);assert.match(C.describe(m,Q,now),/Đã phát hành/);
+ result={...result,status:'FAILED',reason:'UPDATE_FAILED'};await app.refresh();assert.equal(state.rawRows,rows);assert.match(C.describe(state.dataMeta,Q,now),/Cập nhật lỗi/);assert.equal(state.dataMeta.quality.status,'DELAYED');
+ failure=true;await assert.rejects(app.refresh(),/SOURCE DOWN/);assert.equal(state.rawRows,rows);assert.equal(state.dataMeta.refreshError,true);
+ failure=false;missingStatus=true;await app.refresh();assert.equal(state.dataMeta.publicationRun,null);assert.match(C.describe(state.dataMeta,Q,now),/Chưa xác minh kết quả chạy/);
+});

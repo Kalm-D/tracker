@@ -39,9 +39,9 @@ class PrivateStore{
     }catch{throw Error('Kho snapshot riêng chưa sẵn sàng; giữ bản trước, kiểm tra quyền/kết nối/hạn mức.');}
   }
   async assertPrivate(){const b=JSON.parse(await this.request('/bucket/'+this.bucket,{max:65536}));if(b.id!==this.bucket||b.public!==false)throw Error('Từ chối bucket không được xác nhận private.');}
-  object(name){if(name!=='active.json'&&!/^snapshots\/[a-f0-9]{64}\.json\.gz$/.test(name))throw Error('Tên object riêng không hợp lệ.');return '/object/'+this.bucket+'/'+name;}
-  get(name){return this.request(this.object(name).replace('/object/','/object/authenticated/'),{max:name==='active.json'?65536:16*1048576});}
-  put(name,bytes){return this.request(this.object(name),{method:'POST',body:bytes,upsert:name==='active.json',max:65536});}
+  object(name){if(!['active.json','status.json'].includes(name)&&!/^snapshots\/[a-f0-9]{64}\.json\.gz$/.test(name))throw Error('Tên object riêng không hợp lệ.');return '/object/'+this.bucket+'/'+name;}
+  get(name){return this.request(this.object(name).replace('/object/','/object/authenticated/'),{max:name.endsWith('.json')?65536:16*1048576});}
+  put(name,bytes){return this.request(this.object(name),{method:'POST',body:bytes,upsert:['active.json','status.json'].includes(name),max:65536});}
 }
 class PrivateMarket{
   constructor({store,dir,clock=Date.now,interval=60000}){
@@ -66,7 +66,9 @@ class PrivateMarket{
       this.checked=this.clock();this.problem=null;return this.current;
     }catch{this.problem='Chưa tải được snapshot DNSE mới; đang giữ bản riêng trước đó.';throw Error(this.problem);}finally{this.pending=null;}})();return this.pending;
   }
-  async asset(name){const c=await this.refresh();if(name==='active.json')return {bytes:Buffer.from(JSON.stringify(c.manifest)),type:'application/json'};
+  async asset(name){
+    if(name==='status.json'){await this.store.assertPrivate();return {bytes:await this.store.get(name),type:'application/json'};}
+    const c=await this.refresh();if(name==='active.json')return {bytes:Buffer.from(JSON.stringify(c.manifest)),type:'application/json'};
     const e=[c.manifest.active,...c.manifest.history].find(e=>e.file===name);if(!e)throw Error('Không tìm thấy snapshot riêng.');
     const file=path.join(this.dir,e.id+'.json.gz');let b=fs.existsSync(file)?fs.readFileSync(file):await this.store.get(e.file);const digest=bytesHash(b);
     if(this.verified.get(e.id)!==digest){await this.work(()=>validateInWorker(b,e,null,new Date(this.clock())));this.verified.set(e.id,digest);}return {bytes:b,type:'application/gzip'};

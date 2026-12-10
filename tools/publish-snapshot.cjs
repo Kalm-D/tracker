@@ -22,6 +22,7 @@ function validate(candidate,previous,{allowMissing=[],now=new Date(),sourceProvi
   if(sourceProvider==='DNSE'&&previous&&(previous.meta.sourceProviders?.length!==1||previous.meta.sourceProviders[0]!=='DNSE'))throw Error('Không trộn baseline khác nguồn vào kho DNSE cá nhân.');
   if(sourceProvider==='DNSE'&&m.coverage?.policy){const C=require('./dnse-coverage.cjs');allowMissing=[...allowMissing,...C.validate(candidate,previous)];}
   const failed=m.coverage?.failedTickers||[];if(failed.some(t=>!allowMissing.includes(t)))throw Error('Thiếu mã trong universe: '+failed.filter(t=>!allowMissing.includes(t)).join(','));
+  if(m.hnxTransfer2026!==undefined&&(!Array.isArray(m.hnxTransfer2026)||m.hnxTransfer2026.length>1000||new Set(m.hnxTransfer2026).size!==m.hnxTransfer2026.length||m.hnxTransfer2026.some(t=>typeof t!=='string'||!/^[A-Z0-9]{3}$/.test(t))))throw Error('Danh sách chuyển sàn HNX không hợp lệ.');
   if(previous){if(m.asOf<previous.meta.asOf)throw Error('Không thay bản tốt bằng phiên cũ hơn.');const available=new Set(candidate.symbols.map(s=>s.ticker)),missing=previous.symbols.filter(s=>!available.has(s.ticker)&&!allowMissing.includes(s.ticker));if(missing.length)throw Error('Mất mã so với bản trước: '+missing.map(s=>s.ticker).join(','));
     const regressions=[];
     for(const symbol of previous.symbols){if(!available.has(symbol.ticker))continue;const beforeDate=latestValidDate(symbol),candidateDate=prepared.series.get(symbol.ticker)?.at(-1)?.date||null;if(beforeDate&&(!candidateDate||candidateDate<beforeDate))regressions.push({ticker:symbol.ticker,beforeDate,candidateDate});}
@@ -37,6 +38,14 @@ function publish(candidateFile,dir,options={}){
     if(options.rollback){const entry=[manifest.active,...manifest.history].find(x=>x?.id===options.rollback);if(!entry||!/^snapshots\/[a-f0-9]{64}\.json\.gz$/.test(entry.file))throw Error('Không có snapshot rollback đã đăng ký.');const bytes=fs.readFileSync(path.join(dir,entry.file));if(hash(zlib.gunzipSync(bytes))!==entry.id)throw Error('Hash rollback không khớp.');p=parse(path.join(dir,entry.file));}
     else p=parse(candidateFile);
     const previous=fs.existsSync(currentFile)?parse(currentFile):null;
+    if(Q.assess(p.meta,options.now||new Date()).reasonCodes.includes('CALENDAR_UNVERIFIED'))throw Error('Lịch giao dịch chưa được kiểm chứng; không phát hành.');
+    if(options.sourceProvider==='DNSE'&&!options.rollback&&p.meta.asOf>=Q.HNX_TRANSFER.lastHnx){
+      // Preserve prior listing provenance before DNSE relabels historical bars.
+      const membership=new Set(previous?.meta.hnxTransfer2026||[]);
+      for(const s of previous?.symbols||[])if(s.exchange==='HNX'&&latestValidDate(s)===Q.HNX_TRANSFER.lastHnx)membership.add(s.ticker);
+      if(p.meta.asOf<=Q.HNX_TRANSFER.pause.at(-1))for(const s of p.symbols)if(s.exchange==='HNX'&&latestValidDate(s)===Q.HNX_TRANSFER.lastHnx)membership.add(s.ticker);
+      p.meta.hnxTransfer2026=[...membership].filter(t=>/^[A-Z0-9]{3}$/.test(t)).sort();
+    }
     const audit=validate(p,options.rollback?null:previous,options),raw=Buffer.from(JSON.stringify(p)),id=hash(raw),compressed=zlib.gzipSync(raw,{mtime:0});
     // Intraday còn phải giữ phiên đã biết của bản intraday trước, ngoài bản EOD.
     const intradayFile=path.join(dir,'intraday.json.gz');if(p.meta.snapshotKind==='INTRADAY'&&!options.rollback&&fs.existsSync(intradayFile))validate(p,parse(intradayFile),options);
