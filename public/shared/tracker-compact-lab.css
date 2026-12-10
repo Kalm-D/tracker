@@ -18,3 +18,11 @@
 .compact-lab-advanced>h2 { margin:.5rem 0 .25rem; font-size:1.1rem; }
 .compact-lab-evidence>.v2-grid { margin-top:.35rem; }
 @media(max-width:780px) { .compact-lab-main { grid-template-columns:minmax(0,1fr); } }
+html body:not(#_):not(#__) .compact-lab-main {
+ grid-template-columns:minmax(0,2fr) minmax(230px,1fr);
+ align-items:start;
+}
+.compact-lab-main > * {min-width:0;}
+@media(max-width:960px){
+ html body:not(#_):not(#__) .compact-lab-main {grid-template-columns:minmax(0,1fr)}
+}
