@@ -27,6 +27,27 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       const child=page.locator('#resultBody tr').first();
       await child.getByRole('button',{name:/^[A-Z0-9]{3}$/}).waitFor();
       assert.equal(await child.locator('td:visible').count(),7);
+      const chart=page.locator('#screenerQuickChart'),svg=chart.locator('svg polyline'),select=chart.getByRole('combobox');
+      await chart.waitFor();
+      const wide=width>=1190;
+      assert.equal(await chart.evaluate(n=>n.open),wide);
+      if(!wide)await chart.locator('summary').click();
+      await svg.waitFor();
+      assert.match(await chart.locator('#screenerChartMeta').innerText(),/DỮ LIỆU MẪU.*Đến 09\/12\/2026.*phiên/);
+      const tickers=page.locator('#resultBody .compact-ticker'),second=tickers.nth(1);
+      const name=await second.getAttribute('data-detail');
+      if(wide){
+        await second.hover();
+        await page.waitForFunction(expected=>document.querySelector('#screenerChartSelect')?.value===expected,name);
+      }else await select.selectOption(name);
+      assert.match(await chart.locator('svg').getAttribute('aria-label'),new RegExp(name));
+      const workspace=await page.locator('#screenerWorkspace').evaluate(w=>{
+        const c=w.querySelector('#screenerQuickChart').getBoundingClientRect(),t=w.querySelector('#resultTableWrap').getBoundingClientRect();
+        return {left:c.left,right:t.right,top:c.top,tableTop:t.top};
+      });
+      if(wide){assert.ok(workspace.left>=workspace.right);assert.ok(Math.abs(workspace.top-workspace.tableTop)<40);}
+      else {assert.ok(workspace.top<workspace.tableTop);await chart.locator('summary').click();}
+
       assert.equal(await page.locator('#resultTableWrap .th-info').count(),0);
       assert.match(await page.locator('#compactResultCount').innerText(),/^\d+ mã$/);
       const geo=await child.evaluate(n=>{
@@ -40,7 +61,7 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       assert.ok(geo.rounded.every(x=>x===0),JSON.stringify(geo));
       assert.ok(geo.left>=geo.priceLeft-1&&geo.right<=geo.priceRight+1,JSON.stringify(geo));
       assert.ok(geo.wide<=geo.viewport+1,JSON.stringify(geo));
-      if(width>768)assert.ok(geo.height<=58,JSON.stringify(geo));
+      if(width>768)assert.ok(geo.height<=49,JSON.stringify(geo));
       if(shots)await page.screenshot({path:path.join(shots,'table-'+width+'.png')});
       await page.locator('.screener-help summary').press('Enter');
       await page.locator('.screener-help[open] dl').waitFor();
@@ -48,6 +69,8 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       await page.locator('.screener-help:not([open])').waitFor();
       await page.getByRole('button',{name:'Đầy đủ cột',exact:true}).click();
       assert.equal(await child.locator('td:visible').count(),23);
+      assert.equal(await page.locator('#screenerWorkspace').evaluate(n=>n.classList.contains('screener-wide-columns')),true);
+      assert.equal(await chart.evaluate(n=>n.open),false);
       await page.getByRole('button',{name:'Cột mặc định',exact:true}).click();
       assert.equal(await child.locator('td:visible').count(),7);
       await page.locator('.compact-columns summary').click();

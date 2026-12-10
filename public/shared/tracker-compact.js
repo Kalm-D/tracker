@@ -3,12 +3,21 @@
   const $=id=>document.getElementById(id);
   const columnNames=['Mã','Sàn','Ngành','Ngày','Tình trạng dữ liệu','Giá','GTGD TB20','Xu hướng','Cách đỉnh 52 tuần','Hạng RS','RS 3 tháng','RS 6 tháng','Xu hướng RS','Nền giá','Vượt nền','Tín hiệu','Hạng','Điểm Tracker','Hợp thị trường','Điểm rủi ro','Rủi ro đến stop','Gợi ý','Lưu'];
   const defaults=new Set([0,5,6,15,16,20,22]),fixed=new Set([0,22]);
+  const chartMedia=matchMedia('(min-width:1190px)');
+  let chartSideBySide;
+  function syncQuickChart(){
+    const workspace=$('screenerWorkspace'),chart=$('screenerQuickChart');
+    if(!workspace||!chart)return;
+    const side=chartMedia.matches&&!workspace.classList.contains('screener-wide-columns');
+    if(side!==chartSideBySide){chartSideBySide=side;chart.open=side;}
+  }
   const savedColumnsKey='tracker_display_columns_v1';
   let preferred;
   if(!window.TRACKER_UI_PORTABLE)try{preferred=JSON.parse(localStorage.getItem(savedColumnsKey)||'null')}catch{}
   let columns=new Set(Array.isArray(preferred)?preferred.filter(x=>Number.isInteger(x)&&x>=0&&x<columnNames.length):defaults);
   for(const i of fixed)columns.add(i);
   function applyColumns(){const table=$('resultTableWrap')?.querySelector('table');if(!table)return;
+    const workspace=$('screenerWorkspace');if(workspace)workspace.classList.toggle('screener-wide-columns',columns.size>8);syncQuickChart();
     for(const row of table.rows)for(let i=0;i<row.cells.length;i++)row.cells[i].classList.toggle('compact-column-hidden',!columns.has(i));
   }
   function updateColumns(){applyColumns();if(!window.TRACKER_UI_PORTABLE)try{localStorage.setItem(savedColumnsKey,JSON.stringify([...columns]))}catch{}}
@@ -43,6 +52,7 @@
       q.append(quality);
       const old=quality.querySelector('.panel-head .status-line');if(old)old.hidden=true;
     }
+    chartMedia.addEventListener('change',syncQuickChart);
     const onMobile=matchMedia('(max-width:768px)');
     const disclosure=container.closest('details');
     onMobile.addEventListener('change',()=>{if(disclosure)disclosure.open=false});

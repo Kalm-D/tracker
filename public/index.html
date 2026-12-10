@@ -6259,22 +6259,31 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
           </div>
           <div class="panel-body">
             <div id="resultHint" class="result-hint">Chờ dữ liệu hợp lệ để sàng lọc.</div>
-            <div id="compactModes" class="compact-toolbar" role="group" aria-label="Chế độ sàng lọc">
+            <div class="screener-controls">
+              <div id="compactModes" class="compact-toolbar" role="group" aria-label="Chế độ sàng lọc">
               <button type="button" class="btn small" data-compact-mode="all" aria-pressed="true">Tất cả</button>
               <button type="button" class="btn small" data-compact-mode="topRanked" aria-pressed="false">Mã mạnh (A/A+)</button>
               <button type="button" class="btn small" data-compact-mode="breakout" aria-pressed="false">Vượt nền</button>
               <button type="button" class="btn small" data-compact-mode="watchlist" aria-pressed="false">Đã lưu</button>
               <button type="button" class="btn small" data-compact-mode="evidence" aria-pressed="false">Xếp hạng mẫu hình</button>
+              </div>
+              <div id="resultControls" class="toolbar is-hidden">
+                <div id="tabs" class="tabs"></div>
+                <div class="search"><input id="searchInput" placeholder="Lọc theo ngành…" aria-label="Lọc theo ngành" /></div>
+                <button id="exportBtn" class="btn small" type="button">Xuất CSV</button>
+              </div>
             </div>
             <div id="compactEvidenceHost" hidden></div>
-
-            <div id="resultControls" class="toolbar is-hidden">
-              <div id="tabs" class="tabs"></div>
-              <div class="search"><input id="searchInput" placeholder="Lọc theo ngành…" aria-label="Lọc theo ngành" /></div>
-              <button id="exportBtn" class="btn small" type="button">Xuất CSV kết quả</button>
-            </div>
-
-            <div id="resultTableWrap" class="table-wrap is-hidden">
+            <div id="screenerWorkspace" hidden>
+              <details id="screenerQuickChart" hidden>
+                <summary>Biểu đồ giá</summary>
+                <div class="screener-quick-body">
+                  <select id="screenerChartSelect" aria-label="Chọn mã để xem biểu đồ"></select>
+                  <div id="screenerChartPlot"></div>
+                  <p id="screenerChartMeta"></p>
+                </div>
+              </details>
+              <div id="resultTableWrap" class="table-wrap is-hidden">
               <table>
                 <thead>
                   <tr>
@@ -6307,6 +6316,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
               </table>
               <div id="emptyState" class="empty" style="display:none;"><span id="compactEmptyReason"></span> <button type="button" id="compactReset" class="btn small">Xóa bộ lọc</button></div>
               <div id="compactPager" class="compact-toolbar" hidden><button type="button" id="compactPrevious" class="btn small">Trang trước</button><span id="compactPage"></span><button type="button" id="compactNext" class="btn small">Trang sau</button></div>
+            </div>
             </div>
             <div class="footer-note">
               Sàng lọc theo dữ liệu của phiên hiển thị, không phải lệnh giao dịch.
@@ -8407,7 +8417,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       return rows;
     }
 
-    let compactOffset = 0, compactMode = "all", compactKey = "";
+    let compactOffset = 0, compactMode = "all", compactKey = "", sparkSnapshot = null;
     const compactPageSize = 40;
     function renderTable() {
       const body = $("resultBody"), selected = getSelectedStages();
@@ -8418,12 +8428,16 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       $("compactEvidenceHost").hidden=!hasData||!evidence;
       $("resultControls").classList.toggle("is-hidden",!hasData||evidence);
       $("resultTableWrap").classList.toggle("is-hidden",!hasData||evidence);
+      $("screenerWorkspace").hidden=!hasData||evidence;
       $("compactModes").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.compactMode===(evidence?"evidence":selected.length===1?selected[0]:selected.length?"custom":"all"))));
       if(evidence && hasData)window.Tracker2?.renderCompactPanels?.();
       renderStageSummary();
       if (!hasData||evidence) {
         $("compactResultCount").textContent="";
         body.replaceChildren();
+        const panel=$("screenerQuickChart");if(panel)panel.hidden=true;
+        sparkSnapshot=null;
+        window.TrackerScreenerSpark?.clear?.();
         return;
       }
       const rows=visibleRows();
@@ -8442,12 +8456,24 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       $("compactPrevious").disabled=first===0;
       $("compactNext").disabled=first+compactPageSize>=rows.length;
       $("compactPage").textContent=(first+1)+"–"+Math.min(first+compactPageSize,rows.length)+" / "+rows.length;
-      body.innerHTML=rows.slice(first,first+compactPageSize).map(x=>rowHtml(x).replace('<span class="ticker">'+escapeHtml(x.ticker)+'</span>',
+      const pageRows=rows.slice(first,first+compactPageSize);
+      body.innerHTML=pageRows.map(x=>rowHtml(x).replace('<span class="ticker">'+escapeHtml(x.ticker)+'</span>',
         '<button type="button" class="compact-ticker ticker" data-detail="'+escapeHtml(x.ticker)+'">'+escapeHtml(x.ticker)+'</button>'+
         (state.analysisContext?.asOf&&x.date!==state.analysisContext.asOf?'<small class="compact-date">Khác phiên · '+escapeHtml(x.date||"—")+'</small>':''))).join('');
       body.querySelectorAll("[data-detail]").forEach(btn=>btn.addEventListener("click",()=>openTrackerTicker(btn.dataset.detail)));
       body.querySelectorAll("[data-watch]").forEach(btn=>btn.addEventListener("click",()=>toggleWatch(btn.dataset.watch)));
+      $("screenerQuickChart").hidden=!pageRows.length;
+      sparkSnapshot={metrics:state.metrics,rows:pageRows,analysisDate,selectionKey:key+"|"+compactOffset};
+      updateScreenerSpark();
     }
+    function updateScreenerSpark(){
+      const spark=window.TrackerScreenerSpark;
+      if(!sparkSnapshot||sparkSnapshot.metrics!==state.metrics)return;
+      const {rows,analysisDate,selectionKey}=sparkSnapshot;
+      spark?.update(rows,{analysisDate,selectionKey,isDemo:state.dataMeta?.isDemo===true,dataStatus:state.dataQuality?.status});
+    }
+    addEventListener("DOMContentLoaded",()=>renderTable(),{once:true});
+    addEventListener("tracker-data-status",updateScreenerSpark);
 
     function activateCompactMode(mode){
       compactMode=mode==="evidence"?"evidence":"all";
@@ -11615,13 +11641,14 @@ if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
 <script src="./shared/watchlist-alerts.js"></script>
 <script src="./shared/watchlist-alerts-ui.js"></script>
 <link rel="stylesheet" href="./shared/ui-preview-nav.css?v=20261210">
-<link rel="stylesheet" href="./shared/tracker-compact.css?v=2">
+<link rel="stylesheet" href="./shared/tracker-compact.css?v=3">
 <link rel="stylesheet" href="./shared/tracker-compact-market.css?v=2">
 <link rel="stylesheet" href="./shared/tracker-compact-lab.css?v=2">
 <link rel="stylesheet" href="./shared/tracker-trading.css?v=1">
 <script src="./shared/tracker-trading-engine.js?v=1" defer></script>
 <script src="./shared/tracker-trading-ui.js?v=1" defer></script>
-<script src="./shared/tracker-compact.js?v=2" defer></script>
+<script src="./shared/tracker-compact.js?v=3" defer></script>
+<script src="./shared/tracker-screener-spark.js?v=1" defer></script>
 <link rel="stylesheet" href="./shared/ui-preview-fixes.css?v=20261210">
 <link rel="stylesheet" href="./shared/ui-preview-onboarding.css?v=20261210">
 <link rel="stylesheet" href="./shared/ui-preview-chart.css?v=20261210">

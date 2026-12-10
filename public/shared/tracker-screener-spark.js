@@ -1,0 +1,151 @@
+/* Compact, vendor-free EOD history for the rows displayed in Screener. */
+(function (root, factory) {
+  'use strict';
+  const api = factory(root);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.TrackerScreenerSpark = api;
+})(globalThis, function (root) {
+  'use strict';
+  const f = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+  const isDay = value => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const time = Date.parse(value + 'T00:00:00Z');
+    return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+  };
+  const codeOf = metric => String(metric?.ticker || '').trim().toUpperCase();
+  const scopeStatus = value => String(value?.status ?? value ?? '').trim().toUpperCase();
+
+  function buildSeries(metric, analysisDate) {
+    if (!isDay(metric?.date) || analysisDate && !isDay(analysisDate) || !Array.isArray(metric.rows)) return [];
+    const capped = analysisDate && analysisDate < metric.date ? analysisDate : metric.date;
+    const byDate = new Map(), conflicts = new Set();
+    for (const row of metric.rows) {
+      if (!isDay(row?.date) || row.date > capped || !Number.isFinite(row.close) || row.close <= 0) continue;
+      if (row.ticker && codeOf(row) !== codeOf(metric)) continue;
+      if (byDate.has(row.date) && byDate.get(row.date).close !== row.close) conflicts.add(row.date);
+      byDate.set(row.date, { date: row.date, close: row.close });
+    }
+    return [...byDate.values()].filter(row => !conflicts.has(row.date))
+      .sort((a,b) => a.date.localeCompare(b.date)).slice(-30);
+  }
+
+  function freshness(metric, options, last) {
+    if (options.isDemo === true) return 'DỮ LIỆU MẪU';
+    const dataStatus = scopeStatus(options.dataStatus);
+    const quality = scopeStatus(metric?.dataQuality);
+    if (['STALE','DELAYED'].includes(dataStatus) || ['D1','D2','D3','DX','STALE','DELAYED'].includes(quality)
+        || last && options.analysisDate && last.date < options.analysisDate) return 'Dữ liệu cũ';
+    if (dataStatus && !['FRESH','READY'].includes(dataStatus)) return 'Chưa xác nhận dữ liệu mới';
+    return '';
+  }
+
+  let entries = new Map(), options = {}, chosen = '', table = null;
+  const doc = root.document;
+  function byId(id) { return doc?.getElementById(id); }
+
+  function drawSvg(plot, points, ticker, status) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const make = (name, attrs) => {
+      const el = doc.createElementNS(ns, name);
+      for (const [key,value] of Object.entries(attrs)) el.setAttribute(key, String(value));
+      return el;
+    };
+    const low = Math.min(...points.map(p => p.close)), high = Math.max(...points.map(p => p.close));
+    const width = 300, height = 108, baseline = 96, pad = 8;
+    const coords = points.map((p,i) => [
+      pad + i * (width - 2 * pad) / (points.length - 1),
+      low === high ? height / 2 : pad + (high - p.close) * (baseline - pad) / (high - low),
+    ]);
+    const line = coords.map(pair => pair.map(n => n.toFixed(2)).join(',')).join(' ');
+    const [x,y] = coords.at(-1);
+    const svg = make('svg', {
+      viewBox: '0 0 ' + width + ' ' + height, width: '100%',
+      role: 'img', 'aria-label': [status, 'Đường giá đóng cửa ' + ticker, points.length + ' phiên'].filter(Boolean).join(' · '),
+      class: 'screener-spark-svg',
+    });
+    svg.append(
+      make('title', {}),
+      make('line', { x1: pad, y1: baseline, x2: width - pad, y2: baseline, class: 'screener-spark-baseline', stroke: 'currentColor', opacity: .2 }),
+      make('polyline', { points: line, class: 'screener-spark-line', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linejoin': 'round', 'stroke-linecap':'round', 'vector-effect': 'non-scaling-stroke' }),
+      make('circle', { cx:x, cy:y, r:3.2, class: 'screener-spark-marker', fill: 'currentColor' }),
+    );
+    const last=points.at(-1);
+    svg.firstChild.textContent = ticker + ' · Giá đóng cửa ' + f.format(last.close) + ' đ · ' + last.date;
+    plot.replaceChildren(svg);
+  }
+
+  function paint() {
+    const select = byId('screenerChartSelect'), meta = byId('screenerChartMeta'), plot = byId('screenerChartPlot');
+    if (!select || !meta || !plot) return;
+    select.value = chosen;
+    const metric = entries.get(chosen), points = buildSeries(metric, options.analysisDate), last = points.at(-1);
+    const status = freshness(metric, options, last);
+    const formattedDay = last?.date.split('-').reverse().join('/');
+    const delta=points.length>1?(last.close/points[0].close-1)*100:null;
+    const change=Number.isFinite(delta)?(delta>0?'+':'')+f.format(delta)+'% trong '+points.length+' phiên':'';
+    meta.textContent = [status, last ? 'Đến '+formattedDay : 'Giá đóng cửa cuối ngày',change].filter(Boolean).join(' · ');
+    if (points.length < 2) {
+      plot.textContent = chosen ? 'Chưa đủ 2 phiên giá đóng cửa hợp lệ để vẽ.' : 'Trang này không có mã để xem nhanh.';
+      return;
+    }
+    drawSvg(plot, points, chosen, status);
+  }
+
+  function selectTicker(ticker) {
+    if (!entries.has(ticker) || ticker === chosen) return;
+    chosen = ticker;
+    paint();
+  }
+  function hoverOrFocus(event) {
+    const trigger = event.target.closest?.('[data-detail].compact-ticker');
+    if (!trigger || !table?.contains(trigger)) return;
+    if (event.type === 'pointerover' && (event.pointerType === 'touch' || event.pointerType === 'pen' ||
+        root.matchMedia?.('(hover: hover)')?.matches === false || (event.relatedTarget?.nodeType && trigger.contains(event.relatedTarget)))) return;
+    selectTicker(String(trigger.dataset.detail || '').trim().toUpperCase());
+  }
+  const boundSelect = new WeakSet();
+  function bind() {
+    const target = byId('resultBody');
+    if (target !== table) {
+      table?.removeEventListener('pointerover', hoverOrFocus);
+      table?.removeEventListener('focusin', hoverOrFocus);
+      table = target;
+      table?.addEventListener('pointerover', hoverOrFocus);
+      table?.addEventListener('focusin', hoverOrFocus);
+    }
+    const select = byId('screenerChartSelect');
+    if (select && !boundSelect.has(select)) {
+      select.addEventListener('change', () => selectTicker(select.value));
+      boundSelect.add(select);
+    }
+    return select;
+  }
+  function update(metrics, opts = {}) {
+    const select = bind();
+    const page = new Map();
+    for (const metric of Array.isArray(metrics) ? metrics : []) {
+      const code = codeOf(metric);
+      if (code && !page.has(code)) page.set(code, metric);
+    }
+    const reset = opts.selectionKey !== options.selectionKey || opts.isDemo !== options.isDemo
+      || opts.analysisDate !== options.analysisDate || scopeStatus(opts.dataStatus) !== scopeStatus(options.dataStatus)
+      || [...page.keys()].join('|') !== [...entries.keys()].join('|')
+      || [...page].some(([key, row]) => entries.get(key)?.rows !== row.rows || entries.get(key)?.date !== row.date);
+    entries = page;
+    options = { ...opts, dataStatus: scopeStatus(opts.dataStatus) };
+    if (reset || !entries.has(chosen)) chosen = entries.keys().next().value || '';
+    if (select) {
+      const items = [...entries.keys()].map(code => {
+        const el = doc.createElement('option');
+        el.value = code;
+        el.textContent = code;
+        return el;
+      });
+      select.replaceChildren(...items);
+      select.disabled = !entries.size;
+    }
+    paint();
+  }
+  function clear() { update([]); }
+  return { buildSeries, freshness, update, clear };
+});

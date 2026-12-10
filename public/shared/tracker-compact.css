@@ -133,3 +133,62 @@ html body:not(#_):not(#__) #compactScreenerPanel #tabs {
  #compactScreenerPanel #resultTableWrap td[data-label="GTGD TB20"] {order:6;grid-column:span 2;}
  #compactScreenerPanel #resultTableWrap td[data-label="Risk"] {order:7}
 }
+
+/* Tighten the daily screener and use the right rail for a single price chart. */
+html body:not(#_):not(#__) #compactScreenerPanel > .panel-head {padding:10px 14px!important;min-height:0!important;gap:6px!important}
+html body:not(#_):not(#__) #compactScreenerPanel > .panel-body {padding:10px 14px 12px!important}
+html body:not(#_):not(#__) #compactScreenerPanel :is(.compact-columns,.screener-help)>summary {padding:6px 8px!important;min-height:32px;box-sizing:border-box}
+html body:not(#_):not(#__) #compactScreenerPanel .screener-head-controls {display:flex!important;gap:4px 10px;}
+#compactScreenerPanel .screener-head-controls>details {width:auto!important;}
+#compactScreenerPanel .screener-controls {display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;}
+html body:not(#_):not(#__) #compactScreenerPanel :is(#compactModes,#resultControls) {
+  margin:0!important;padding:0!important;min-height:0!important;gap:5px!important;justify-content:flex-start!important;
+}
+html body:not(#_):not(#__) #compactScreenerPanel #resultControls:not(.is-hidden) {display:flex!important;flex:1 1 auto;flex-wrap:wrap;align-items:center;}
+html body:not(#_):not(#__) #compactScreenerPanel #resultControls.is-hidden {display:none!important;}
+html body:not(#_):not(#__) #compactScreenerPanel .screener-controls :is(button,select,input) {
+  min-height:33px!important;height:33px!important;padding:4px 9px!important;font-size:.84rem!important;
+}
+html body:not(#_):not(#__) #compactScreenerPanel #resultControls>.search {width:auto!important;min-width:135px;max-width:210px;flex:1 1 145px;}
+html body:not(#_):not(#__) #compactScreenerPanel #selectedStageSummary {flex:1 0 100%;}
+html body:not(#_):not(#__) #compactScreenerPanel #selectedStageSummary:empty {display:none!important;}
+html body:not(#_):not(#__) #compactScreenerPanel #tabs {width:auto!important;}
+html body:not(#_):not(#__) #compactScreenerPanel #tabs .screener-extra-label {display:none!important;}
+#screenerWorkspace {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;margin-top:9px;}
+#screenerWorkspace #resultTableWrap {margin-top:0!important;min-width:0;}
+#screenerQuickChart {
+  margin:0;min-width:0;align-self:start;border:1px solid var(--line,var(--border,#67748b));border-radius:10px;
+  background:var(--surface);color:var(--text);padding:0 10px;
+}
+#screenerQuickChart>summary {font-size:.87rem;font-weight:700;cursor:pointer;min-height:34px;box-sizing:border-box;padding:7px 1px;}
+.screener-quick-body {display:grid;gap:5px;padding-bottom:8px;min-width:0;}
+#screenerChartSelect {font-size:.83rem;background:var(--surface);color:var(--text);border:1px solid var(--line,var(--border));border-radius:7px;min-height:30px;width:max-content;max-width:100%;padding:3px 7px;}
+#screenerChartPlot {color:var(--accent-label,var(--accent,currentColor));min-width:0;}
+#screenerChartPlot svg {width:100%;display:block;max-height:156px;}
+#screenerChartPlot :is(.screener-spark-line,.screener-spark-marker) {color:inherit}
+#screenerChartPlot .screener-spark-baseline {opacity:.25;}
+#screenerChartPlot svg text {font-size:11px;fill:var(--text);opacity:.78;}
+html body:not(#_):not(#__) #screenerChartMeta {font-size:.78rem!important;color:var(--text)!important;margin:0!important;opacity:.8;line-height:1.4;}
+@media(min-width:1190px){
+ #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) {
+   grid-template-columns:minmax(0,1fr) clamp(255px,23%,320px);
+ }
+ #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) #resultTableWrap {grid-row:1;grid-column:1;}
+ #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) #screenerQuickChart {grid-row:1;grid-column:2;position:sticky;top:calc(var(--header-height,64px) + 12px);}
+}
+@media(min-width:769px){
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tbody td {height:39px!important;padding:2px 9px!important;}
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap th {height:33px!important;padding:2px 9px!important;}
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap tr .compact-ticker {min-height:28px!important;}
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap [data-watch] {min-height:28px!important;}
+}
+@media(max-width:768px){
+ html body:not(#_):not(#__) #compactScreenerPanel .screener-head-controls {width:auto!important;flex-direction:row!important;}
+ #screenerChartPlot svg {max-height:136px;}
+ html body:not(#_):not(#__) #compactScreenerPanel > .panel-body {padding-inline:9px!important;}
+}
+@media(min-width:769px){
+ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap :is(.compact-ticker,[data-watch]) {
+   height:30px!important;min-height:28px!important;max-height:32px!important;box-sizing:border-box!important;
+ }
+}
