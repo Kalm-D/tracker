@@ -5,7 +5,7 @@
   if(node)module.exports=api;else root.TrackerTradingEngine=api;
 })(globalThis,function(Q){
   'use strict';
-  const VERSION='trading-scanner-v1-prototype';
+  const VERSION='trading-scanner-v2-session-view';
   const FRICTION=Object.freeze({entryRate:.002,exitRate:.003});
   const MIN_NET_RR=1.5, MIN_BARS=210, ENTRY_SESSIONS=2, HOLD_SESSIONS=5;
   const SETUPS=Object.freeze({donchian20:'Vượt đỉnh Donchian 20',ma20Pullback:'Hồi về và lấy lại MA20',bbReentry:'Quay lại dải Bollinger (BB20/2)',rsiBullDiv:'Phân kỳ tăng RSI(14) đã xác nhận'});
@@ -94,15 +94,16 @@
     if(!(loss>0&&gain/loss>=MIN_NET_RR))return null;
     return {entryLow,entryHigh,stop,target,rr:gain/loss,riskPct:loss/paid};
   }
-  function scan({metrics,asOf,marketRegime,dataStatus,isDemo,activeQualityGroup,meta,confirmedImport}={}){
+  function evaluate({metrics,asOf,marketRegime,dataStatus,isDemo,activeQualityGroup,meta,confirmedImport}={},historical=false){
     const block=reason=>({status:'blocked',reason,plans:[]});
     if(!Q?.dateValid(asOf))return block('Chưa có phiên EOD đã đóng để tính.');
     if(!Array.isArray(metrics))return block('Chưa có tập cổ phiếu đủ dữ liệu.');
     if(activeQualityGroup&& !['recent','d0'].includes(activeQualityGroup))return block('Chỉ quét phiên mới nhất, không dùng nhóm đang xem lại.');
-    if(isDemo!==true&&(isDemo!==false||dataStatus!=='FRESH'))return block('Chỉ quét dữ liệu thật đã xác nhận FRESH, hoặc Demo được đánh dấu rõ.');
-    if(isDemo===false&&(!meta||meta.isDemo!==false||(meta.snapshotKind!=='EOD'&&!(meta.snapshotKind==='IMPORT'&&confirmedImport===true))||meta.asOf!==asOf||meta.refreshError||meta.validation?.invalidRows||meta.publicationRun?.status==='FAILED'))return block('Snapshot chưa xác minh là EOD thật của phiên mới nhất.');
+    if(!historical&&isDemo!==true&&(isDemo!==false||dataStatus!=='FRESH'))return block('Chỉ quét dữ liệu thật đã xác nhận FRESH, hoặc Demo được đánh dấu rõ.');
+    if(isDemo===false&&(!meta||meta.isDemo!==false||(meta.snapshotKind!=='EOD'&&!(meta.snapshotKind==='IMPORT'&&confirmedImport===true))||meta.asOf!==asOf||(!historical&&meta.refreshError)||meta.validation?.invalidRows||meta.publicationRun?.status==='FAILED'))return block('Snapshot chưa xác minh là EOD thật của phiên mới nhất.');
     const key=typeof marketRegime==='string'?marketRegime:marketRegime?.key;
     if(!REGIMES.has(key))return block('Chưa xác minh môi trường phù hợp; không quét điểm mua trong xu hướng yếu hoặc chưa rõ.');
+    let evaluated=0;
     const checked=new Map(), validDates=new Map(), previousByDate=new Map();
     function dateValid(date){
       if(!validDates.has(date))validDates.set(date,Q.dateValid(date));
@@ -126,6 +127,7 @@
       if(recent.some((r,i)=>i>0&&Math.abs(r.close/recent[i-1].close-1)>gapGuard))continue;
       const a=atr(rows,t-1),av=average(rows,t-1,20,'volume'),value=avg(rows.slice(t-20,t).map(r=>r.close*r.volume));
       if(!(a>0&&av>=100000&&value>=3e9))continue;
+      evaluated++;
       for(const k of setupCandidates(rows,a,GO_TREND.has(key))){
         const levelsOk=levels(c,a,k);if(!levelsOk)continue;
         const plan={ticker:m.ticker,exchange:m.exchange,setup:k.setup,label:SETUPS[k.setup],asOf,close:c.close,...levelsOk,
@@ -135,7 +137,20 @@
       }
     }
     const plans=[...checked.values()].sort((a,b)=>b.rr-a.rr||a.ticker.localeCompare(b.ticker));
-    return {status:isDemo===true?'demo':'ready',reason:plans.length?'':'Không có mã đạt đồng thời chất lượng dữ liệu, điều kiện setup và R/R ròng.',plans};
+    return {status:historical?'historical':isDemo===true?'demo':'ready',reason:plans.length?'':'Không có mã đạt đồng thời chất lượng dữ liệu, điều kiện setup và R/R ròng.',plans,evaluated};
   }
-  return {VERSION,FRICTION,MIN_NET_RR,MIN_BARS,SETUPS,scan};
+  const scan=input=>evaluate(input);
+  // Re-evaluate only the closed snapshot actually on screen. The active scanner
+  // never treats these levels as current; this path cannot create orders or alerts.
+  function scanHistorical(input,now=new Date()){
+    const {asOf,meta,isDemo,dataStatus}=input||{};
+    const assessment=Q?.assess(meta||{},now);
+    if(isDemo!==false||meta?.snapshotKind!=='EOD'||!['STALE','DELAYED'].includes(dataStatus)||
+        !assessment?.expectedSession||!Q.dateValid(asOf)||asOf>=assessment.expectedSession||
+        !Q.trading(asOf)||!assessment.reasonCodes.includes('EXPECTED_SESSION_NOT_PUBLISHED')){
+      return {status:'blocked',reason:'Không có bản cuối phiên cũ đủ điều kiện để xem lại.',plans:[]};
+    }
+    return evaluate(input,true);
+  }
+  return {VERSION,FRICTION,MIN_NET_RR,MIN_BARS,SETUPS,scan,scanHistorical};
 });
