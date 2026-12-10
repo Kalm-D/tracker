@@ -64,6 +64,12 @@ test('Tải manifest → gzip fixture qua loader hiện hành, gộp request, kh
   assert.equal(a,b);assert.equal(c.applied(),1);assert.equal(c.state.rawRows.length,440);assert.equal(a.quality.status,'FRESH');assert.equal(a.personalUseOnly,false);
   assert.equal(c.calls.length,2);assert.ok(c.calls.every(url=>url.startsWith('https://example.test/tracker/data/')));
 });
+test('Phiên thật có thể thay demo ghi ngày mới hơn mà không nới kiểm tra lùi phiên thật',async()=>{
+  const c=client();c.state.dataMeta={asOf:'2026-11-14',isDemo:true,snapshotKind:'DEMO'};
+  const actual=await c.app.refresh();
+  assert.equal(actual.asOf,'2026-11-13');assert.equal(actual.isDemo,false);
+  assert.equal(c.applied(),1);
+});
 test('Mạng lỗi, manifest độc hại/sai hash hoặc lùi phiên giữ dữ liệu trước và báo trễ',async()=>{
   const c=client();await c.app.refresh();const rows=c.state.rawRows;
   c.controls.failure=true;await assert.rejects(c.app.refresh(),/OFFLINE/);assert.equal(c.state.rawRows,rows);assert.equal(c.state.dataMeta.quality.status,'DELAYED');

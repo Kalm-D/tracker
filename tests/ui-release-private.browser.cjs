@@ -45,6 +45,8 @@ const server=http.createServer((req,res)=>{
     errors.push('Unexpected request '+route);return r.abort();
    });
    await page.goto(local);
+   await page.getByRole('button',{name:'Dùng demo (giả lập)',exact:true}).first().click();
+   await page.locator('#uiPreviewSummary[data-state=demo]').waitFor();
    await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
    const field=page.locator('#privateMarketLogin input');
    assert.equal(await field.evaluate(n=>n===document.activeElement),true);
