@@ -188,7 +188,7 @@
           else stage='TRIGGER';
         }
         diagnostics[stage==='TRIGGER'?'confirmed':'watchlist']++;
-        plans.push({ticker:m.ticker,exchange:m.exchange,setup:cand.setup,label:SETUPS[cand.setup],status:stage,asOf,close:c.close,avgValue20B,reason:who,
+        plans.push({ticker:m.ticker,exchange:m.exchange,setup:cand.setup,label:SETUPS[cand.setup],status:stage,asOf,close:c.close,avgValue20B,matchedTurnoverScope:m.matchedTurnoverScope,reason:who,
           entryLow:null,entryHigh:null,target:null,target2:null,stop:null,rr:null,targetPct:null,target2Pct:null,riskPct:null,...levels});
       }
     }

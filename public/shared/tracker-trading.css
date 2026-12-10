@@ -113,3 +113,8 @@ html body:not(#_):not(#__) #tradingPanel .trading-table .trading-ticker {padding
  html body:not(#_):not(#__) #tradingPanel .trading-table tbody td[data-label]::before {display:block!important;content:attr(data-label)!important;font-size:.69rem;font-weight:500;opacity:.77;}
  html body:not(#_):not(#__) #tradingPanel .trading-table tbody td[data-trading-exchange] {align-self:center;text-align:end!important;}
 }
+#tradingPanel .trading-matched[hidden],#tradingPanel .trading-matched button[hidden] {display:none!important;}
+#tradingPanel .trading-matched code {display:block;white-space:normal;overflow-wrap:anywhere;}
+#tradingPanel .trading-matched input[type=file] {max-width:100%;margin:3px 8px 5px 0;}
+#tradingPanel .trading-matched-export {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-block:6px;}
+#tradingPanel .trading-matched-export input {max-width:10rem;}

@@ -7,6 +7,7 @@
   const price=v=>Number.isFinite(v)?prices.format(v)+' đ':'—';
   const dateLabel=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):'—';
   const PAGE_SIZE=25;
+  let matchedBox,matchedFile,matchedReport,matchedConfirm,matchedRemove,matchedRecords=null,matchedRev=0,matchedTicket=0,matchedCache;
   let controls,method,signalFilter,liquidity,search,pager,pageText,back,next,offset=0;
   let panel,note,list,dialog,example,chart,opener,deferred,rendered,cached,activePlan,fixtures,importToggle,importLabel,approvedImport=null,showExample=false;
   const builtInSources=[
@@ -31,7 +32,7 @@
       ['TP2 (Mạnh)','tp2',live?levelPrice(p.target2,entry):'—'],
       ['Cắt lỗ (SL)','stop',live?levelPrice(p.stop,entry):'—'],
       ['R:R','rr',live&&Number.isFinite(p.rr)?ratios.format(p.rr)+':1':'—'],
-      ['GTGD (20p)','value20',Number.isFinite(p.avgValue20B)?prices.format(p.avgValue20B)+' tỷ':'—']];
+      ['GTGD (20p)','value20',Number.isFinite(p.avgValue20B)?prices.format(p.avgValue20B)+' tỷ'+(p.matchedTurnoverScope==='G1'?' · lô chẵn':''):'—']];
   }
   function statusText(result,input,source){
     const prefix=source!=='live'?'Dữ liệu giả lập · Không dùng để giao dịch. ':'';
@@ -45,6 +46,62 @@
     const exclusions=result.diagnostics?.missingTurnover&&result.evaluated?
       'Bỏ qua '+result.diagnostics.missingTurnover+' mã thiếu GTGD thực. ':'';
     return (prefix+session+summary+coverage+exclusions+(result.reason?result.reason+' ':'')+(result.status==='historical'?'Xem lại phiên cũ · Không dùng để vào lệnh.':'')).trim();
+  }
+  function clearMatched(){
+    matchedTicket++;matchedRev++;matchedRecords=null;matchedCache=null;
+    if(matchedFile)matchedFile.value='';
+    if(matchedConfirm)matchedConfirm.checked=false;
+    if(matchedRemove)matchedRemove.hidden=true;
+    if(matchedReport)matchedReport.textContent='';
+    if(dialog?.open)dialog.close();
+  }
+  function makeMatchedBox(){
+    const details=el('details',null,'trading-sources trading-matched');details.hidden=true;
+    details.append(el('summary','Bổ sung GTGD khớp lệnh'));
+    const schema=window.TrackerMatchedTurnover;
+    details.append(el('p','Nạp CSV GTGD khớp lô chẵn (G1), đủ 20 phiên cho mỗi mã. Tệp chỉ được đọc trong tab này, không thay nến và không gửi lên máy chủ.'));
+    details.append(el('code',schema?.HEADER));
+    const exportBox=el('div',null,'trading-matched-export');
+    const ticker=el('input');ticker.type='text';ticker.maxLength=3;ticker.placeholder='Mã (VD: MSR)';
+    ticker.setAttribute('aria-label','Mã cần tải 20 phiên');
+    const download=el('button','Tải danh sách 20 phiên','btn small');download.type='button';
+    download.onclick=()=>{
+      const state=window.TrackerDataBridge?.getState(),asOf=state?.analysisContext?.asOf,code=ticker.value.trim().toUpperCase();
+      const m=state?.dataMeta?.isDemo===false&&/^[A-Z0-9]{3}$/.test(code)&&state.metrics?.find(x=>x.ticker===code&&x.date===asOf&&x.dataQuality==='D0');
+      const bars=m&&['HOSE','HNX','UPCOM'].includes(m.exchange)&&m.rows?.slice(-20);
+      if(!bars||bars.length!==20||bars.at(-1)?.date!==asOf||bars.some(r=>!window.TrackerDataQuality.dateValid(r.date)||r.exchange!==m.exchange)){
+        matchedReport.textContent='Không có đủ 20 nến đồng bộ cho mã này trong dữ liệu đang xem.';return;
+      }
+      const csv='ticker,exchange,date\n'+bars.map(r=>[code,m.exchange,r.date].join(',')).join('\n')+'\n';
+      const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+      const link=el('a');link.href=url;link.download='sessions-'+code+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+    exportBox.append(ticker,download);
+    details.append(exportBox);
+    const check=el('label',null,'trading-import');
+    matchedConfirm=el('input');matchedConfirm.type='checkbox';
+    check.append(matchedConfirm,document.createTextNode('Tôi xác nhận đây là GTGD khớp lô chẵn từ nguồn có quyền sử dụng, không gồm thỏa thuận.'));
+    matchedFile=el('input');matchedFile.type='file';matchedFile.accept='.csv,text/csv';matchedFile.disabled=true;
+    matchedFile.setAttribute('aria-label','Tệp CSV bổ sung GTGD');matchedConfirm.onchange=()=>{matchedFile.disabled=!matchedConfirm.checked;};
+    matchedRemove=el('button','Bỏ tệp GTGD','btn small');matchedRemove.type='button';matchedRemove.hidden=true;
+    matchedRemove.onclick=()=>{clearMatched();render();};
+    matchedReport=el('p');matchedReport.setAttribute('role','status');matchedReport.className='trading-sub';
+    matchedFile.onchange=async()=>{
+      const file=matchedFile.files?.[0],ticket=++matchedTicket;
+      if(!file||!matchedConfirm.checked||!schema)return;
+      const state=window.TrackerDataBridge?.getState();
+      if(!state?.rawRows?.length||state.dataMeta?.isDemo!==false)return;
+      try{
+        if(file.size>schema.MAX_BYTES)throw Error('Tệp GTGD vượt 8 MB.');
+        const bytes=await file.arrayBuffer();
+        if(ticket!==matchedTicket||state!==window.TrackerDataBridge?.getState()||!matchedConfirm.checked)return;
+        const parsed=schema.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+        matchedRecords=parsed;matchedRev++;matchedCache=null;matchedRemove.hidden=false;render();
+      }catch(e){if(ticket===matchedTicket)matchedReport.textContent=(e.message||'Không đọc được tệp GTGD.')+(matchedRecords?' Giữ tệp hợp lệ đã nạp trước đó.':'');}
+      finally{if(ticket===matchedTicket)matchedFile.value='';}
+    };
+    details.append(check,matchedFile,matchedRemove,matchedReport);
+    return details;
   }
   function mount(){
     if(panel)return true;
@@ -104,7 +161,8 @@
     const more=el('details',null,'trading-sources');more.append(el('summary','Phương pháp và giới hạn'),
       el('p','Quét nến ngày đã đóng: hồi vào dải Bollinger, phân kỳ dương RSI, quá bán tại hỗ trợ, rũ bỏ Wyckoff và hồi sau bán tháo. Điểm mua chỉ hiện khi xác nhận. R:R và phần trăm tính từ mép trên vùng mua, trước chi phí.'));
     const links=el('ul');for(const [name,url] of builtInSources){const li=el('li'),a=el('a',name);a.href=url;a.target='_blank';a.rel='noopener noreferrer';li.append(a);links.append(li);}more.append(links);
-    panel.replaceChildren(head,note,importLabel,controls,list,pager,more);
+    matchedBox=makeMatchedBox();
+    panel.replaceChildren(head,note,importLabel,matchedBox,controls,list,pager,more);
     dialog=el('dialog');dialog.id='tradingPlanDetail';dialog.setAttribute('aria-labelledby','tradingPlanTitle');
     dialog.addEventListener('close',()=>{const target=opener;activePlan=null;opener=null;if(target?.isConnected&&target.getClientRects().length)target.focus({preventScroll:true});});
     dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close();});
@@ -144,13 +202,24 @@
     const state=window.TrackerDataBridge?.getState(),engine=window.TrackerBounceEngine;
     const real=!!state?.rawRows?.length&&!state?.dataMeta?.isDemo;
     if(real)showExample=false;
+    matchedBox.hidden=!(real&&state?.dataMeta?.isDemo===false);
+    matchedFile.disabled=!matchedConfirm.checked;
     if(approvedImport&&approvedImport!==state?.rawRows)approvedImport=null;
     importLabel.hidden=!(real&&state?.dataMeta?.snapshotKind==='IMPORT');
     importToggle.checked=!!approvedImport;
     if(example){example.hidden=real;example.textContent=showExample?'Thoát ví dụ':'Xem ví dụ giả lập';}
     const source=showExample&&fixtures?'example':state?.dataMeta?.isDemo?'demo':'live';
     const input={...(source==='example'?{...fixtures,viewDate:fixtures.asOf}:toInput(state)),minValue20B:Number(liquidity.value)||10};
-    const metaKey=JSON.stringify([input.meta?.snapshotId,input.meta?.snapshotKind,input.meta?.asOf,input.meta?.isDemo,
+    if(source==='live'&&matchedRecords){
+      if(matchedCache?.base!==input.metrics||matchedCache?.asOf!==input.asOf||matchedCache?.revision!==matchedRev){
+        matchedCache={...window.TrackerMatchedTurnover.enrich(input.metrics,input.asOf,matchedRecords),base:input.metrics,asOf:input.asOf,revision:matchedRev};
+        const {complete,partial,rejected}=matchedCache;
+        matchedReport.textContent='GTGD lô chẵn: '+complete+' mã đủ 20 phiên · '+partial+' mã chưa đủ/không khớp'+
+          (rejected?' · '+rejected+' dòng lệch giá hoặc khối lượng.':'.');
+      }
+      input.metrics=matchedCache.metrics;
+    }
+    const metaKey=JSON.stringify([matchedRev,input.meta?.snapshotId,input.meta?.snapshotKind,input.meta?.asOf,input.meta?.isDemo,
       Boolean(input.meta?.refreshError),input.meta?.validation?.invalidRows,input.meta?.publicationRun?.status,input.confirmedImport,input.marketRegime?.key,input.expectedSession,input.minValue20B]);
     if(cached?.metaKey!==metaKey||cached?.metrics!==input.metrics||cached?.asOf!==input.asOf||cached?.marketRegime!==input.marketRegime||cached?.dataStatus!==input.dataStatus||cached?.isDemo!==input.isDemo||cached?.activeQualityGroup!==input.activeQualityGroup||cached?.engine!==engine){
       const result=engine?.scan(input)||{status:'blocked',plans:[],reason:'Bộ quét Trading chưa tải xong.'};
@@ -208,7 +277,7 @@
   function schedule(){if(!deferred)deferred=requestAnimationFrame(()=>{deferred=0;render();});}
   window.TrackerTradingUI=Object.freeze({render});
   window.addEventListener('tracker-data-status',schedule);
-  document.addEventListener('tracker-session',()=>{if(dialog?.open)dialog.close();schedule();});
+  document.addEventListener('tracker-session',()=>{clearMatched();schedule();});
   window.addEventListener('focus',schedule);
   setInterval(()=>{if(!document.hidden)schedule();},60000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule();});
