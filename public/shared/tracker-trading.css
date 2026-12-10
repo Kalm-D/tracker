@@ -71,3 +71,22 @@ html body:not(#_):not(#__) #tradingPanel .trading-plans button.trading-row {
 @media(max-width:768px) {
   html body:not(#_):not(#__):has(#t140-trading.active) #uiPreviewSummary {position:static!important;}
 }
+
+#tradingPanel .trading-controls select {min-width:0;max-width:100%;min-height:34px;padding:5px 9px;}
+#tradingPanel .trading-plans .trading-columns,
+html body:not(#_):not(#__) #tradingPanel .trading-plans button.trading-row {
+  grid-template-columns:minmax(45px,.55fr) minmax(110px,1.45fr) minmax(125px,1.3fr) repeat(2,minmax(73px,.77fr)) minmax(58px,.55fr);
+  gap:7px;padding-inline:10px!important;
+}
+#tradingPanel .trading-quote {font-variant-numeric:tabular-nums;}
+#tradingPanel .trading-quote small {display:none;}
+#tradingPanel .trading-archive-tag {display:block;font-weight:600;opacity:.8;margin-block-start:3px;}
+@media(max-width:870px){
+  #tradingPanel .trading-plans .trading-columns {display:none;}
+  html body:not(#_):not(#__) #tradingPanel .trading-plans button.trading-row {grid-template-columns:repeat(3,minmax(0,1fr));}
+  #tradingPanel .trading-setup {grid-column:span 2;}
+  #tradingPanel .trading-buy {grid-column:span 2;}
+  #tradingPanel .trading-rr {grid-column:2;grid-row:3;}
+  #tradingPanel .trading-stop {grid-column:1;grid-row:3;}
+  #tradingPanel .trading-quote small {display:block;font-size:.72rem;font-weight:500;opacity:.8;}
+}

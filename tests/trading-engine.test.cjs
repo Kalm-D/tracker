@@ -114,3 +114,21 @@ test('ticker-level D0, continuous dates, sàn, price units, OHLC and liquidity f
  const tinyFlow=F.breakout();tinyFlow.rows= tinyFlow.rows.map(r=>({...r,volume:r.volume*.001}));assertNo(tinyFlow);
  const m=F.breakout();A.equal(Q.previous(m.rows.at(-1).date),m.rows.at(-2).date);
 });
+
+test('lịch sử dùng đúng bộ lọc nhưng không xác nhận tín hiệu hiện hành',()=>{
+  const E=require('../public/shared/tracker-trading-engine.js');
+  const F=require('./helpers/trading.cjs');
+  const input=F.runInput([F.breakout()]);
+  const stale={...input,dataStatus:'DELAYED'};
+  const after=new Date('2026-12-10T08:06:00Z');
+  A.equal(E.scan(stale).plans.length,0);
+  const prior=E.scanHistorical(stale,after);
+  A.equal(prior.status,'historical');
+  A.deepEqual(prior.plans,E.scan(input).plans);
+  A.equal(E.scanHistorical(stale,new Date('2026-12-10T05:00:00Z')).plans.length,0);
+  A.equal(E.scanHistorical({...stale,meta:{...stale.meta,snapshotKind:'INTRADAY'}},after).plans.length,0);
+  A.equal(E.scanHistorical({...stale,meta:{...stale.meta,validation:{invalidRows:1}}},after).plans.length,0);
+  A.equal(E.scanHistorical({...stale,marketRegime:{key:'DOWNTREND'}},after).plans.length,0);
+  const weak=F.breakout();weak.rows.at(-1).volume=220000;
+  A.equal(E.scanHistorical({...stale,metrics:[weak]},after).plans.length,0);
+});
