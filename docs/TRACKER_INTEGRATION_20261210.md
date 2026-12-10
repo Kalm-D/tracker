@@ -1,0 +1,7 @@
+# Tracker: dữ liệu EOD, Kế hoạch giao dịch, cảnh báo Watchlist
+
+- Phiên 24/11/2026 là ngày nghỉ toàn thị trường. Ngày 24–25/12 vẫn giao dịch trên HOSE/UPCoM, chỉ nhóm niêm yết HNX chuyển sàn tạm dừng. Không tạo nến giá hoặc cảnh báo cho mã tạm dừng.
+- Publisher DNSE ghi nhận các mã có nến HNX hợp lệ ngày 23/12 vào metadata của snapshot private và giữ dấu vết này khi nhà cung cấp đổi nhãn HOSE. Lịch sử đi theo mã; tiếp tục đánh giá chỉ khi có nến HOSE đúng phiên. Nếu không xác nhận được dữ liệu thì giữ kiểm tra chặt, không tự áp dụng ngoại lệ cho các mã HOSE khác. Nếu tác vụ Windows đang chạy từ checkout cũ, nó cần được cập nhật riêng trước đợt chuyển sàn để phát hành metadata này. Không bật cờ DNSE GitHub tự động.
+- Danh sách theo dõi đã lưu trên Pages không di chuyển. Cảnh báo mới dùng nhận dạng Owner riêng, và lưu điều kiện theo dõi pivot chỉ sau thao tác của người dùng. Cảnh báo pivot không xác nhận vượt nền/kiểm định lại; chỉ chạy trong Tracker khi web mở.
+- Không đổi Screener, Market Timing, công thức chấm điểm hay Backtest. Không xuất snapshot DNSE vào Pages hay artifact công khai.
+- Đóng gói Pages kiểm tra chế độ DNSE-private. Khâu nghiệm thu production: backend Render phải đúng commit; kiểm tra HTTPS, đăng nhập Owner bằng luồng chính thức, đối chiếu một phiên VN-Index và mã cụ thể; xác nhận truy cập ẩn danh không trả dữ liệu DNSE. Lịch cổ phiếu 2027 tiếp tục đóng kiểm định đến khi có nguồn HOSE/HNX áp dụng cho cổ phiếu.

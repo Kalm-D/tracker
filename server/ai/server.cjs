@@ -80,7 +80,7 @@ function createApp({env=process.env,dir=path.resolve(env.TRACKER_AI_JOBS_DIR||pa
    if(privateMode&&(/^(market|jobs|monitors|operations)(\/|$)/.test(route))&&identity.role!=='owner')return json(res,403,{error:'Dữ liệu và nghiên cứu DNSE cá nhân chỉ dành cho chủ tài khoản nguồn.'});
    if(privateMode&&route==='jobs'&&req.method==='POST')return json(res,409,{error:'Nguồn DNSE cá nhân chưa bật gửi dữ liệu sang AI bên ngoài. Screener và phân tích bằng engine vẫn dùng được.'});
    if(privateMode&&route.startsWith('market/')&&['GET','HEAD'].includes(req.method)){
-    const name=route.slice(7);if(name!=='active.json'&&!/^snapshots\/[a-f0-9]{64}\.json\.gz$/.test(name))return json(res,404,{error:'Không tìm thấy snapshot riêng.'});
+    const name=route.slice(7);if(!['active.json','status.json'].includes(name)&&!/^snapshots\/[a-f0-9]{64}\.json\.gz$/.test(name))return json(res,404,{error:'Không tìm thấy snapshot riêng.'});
     try{const asset=await privateMarket.asset(name);res.writeHead(200,{'Content-Type':asset.type,'Cache-Control':'private, no-store'});return res.end(req.method==='HEAD'?undefined:asset.bytes);}catch{return json(res,503,{error:'Snapshot DNSE riêng chưa sẵn sàng; giữ dữ liệu trước.'});}
    }
    if(route==='users'&&req.method==='GET'){if(!permissions.includes('users'))return json(res,403,{error:'Không có quyền.'});return json(res,200,accounts.list(identity));}

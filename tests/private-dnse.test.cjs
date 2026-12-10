@@ -28,7 +28,7 @@ test('Hàng đợi giới hạn một tác vụ nặng và phục hồi sau tác
 });
 test('Phát hành private kiểm tra archive trước thay manifest; lỗi không thay active',async()=>{
  const dir=directory();try{const s=storeFixture();await E.restore(s,dir,now);const original=s.objects.get('active.json');
- const p=fixture();p.meta.generatedAt='2026-11-14T02:00:00Z';const file=path.join(dir,'candidate.json');fs.writeFileSync(file,JSON.stringify(p));P.publish(file,dir,{sourceProvider:'DNSE',now});
+ const p=fixture();p.meta.generatedAt='2026-11-14T02:00:00Z';p.symbols[1].rows.at(-1)[4]=10.5;const file=path.join(dir,'candidate.json');fs.writeFileSync(file,JSON.stringify(p));P.publish(file,dir,{sourceProvider:'DNSE',now});
  const put=s.put.bind(s);s.put=async(name,b)=>{if(name.endsWith('.gz'))throw Error('TEST ARCHIVE WRITE FAILED');return put(name,b);};await assert.rejects(E.upload(s,dir,{now,previous:s.p}));assert.equal(s.objects.get('active.json'),original);
  s.put=put;await E.upload(s,dir,{now,previous:s.p});assert.equal(s.writes.at(-1),'active.json');assert.equal(M.manifest(s.objects.get('active.json')).active.id,M.hash(p));
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
@@ -58,7 +58,7 @@ test('HTTP: anon 401, User/Admin 403 cả dữ liệu và AI; Owner dùng bearer
  assert.equal((await call('/api/ai/session',{headers:{Origin:'https://evil.test',Host:'tracker-ai-free.onrender.com'}})).status,403);
  const owner=await login('owner');assert.match(owner.token,/^[a-f0-9]{64}$/);assert.equal(instance.gateway.status().providers.length,0);
  for(const role of ['admin','user'])instance.accounts.create(instance.accounts.owner(),{username:role+'-fixture',role,password,canResearch:true});
- for(const role of ['admin','user']){const s=await login(role+'-fixture'),h={Authorization:'Bearer '+s.token,Origin:origin};for(const route of ['market/active.json','market/snapshots/'+'a'.repeat(64)+'.json.gz','jobs','monitors'])assert.equal((await call('/api/ai/'+route,{headers:h})).status,403);}
+ for(const role of ['admin','user']){const s=await login(role+'-fixture'),h={Authorization:'Bearer '+s.token,Origin:origin};for(const route of ['market/status.json','market/active.json','market/snapshots/'+'a'.repeat(64)+'.json.gz','jobs','monitors'])assert.equal((await call('/api/ai/'+route,{headers:h})).status,403);}
  const headers={Authorization:'Bearer '+owner.token,Origin:origin,'X-Tracker-CSRF':owner.csrf};const good=await call('/api/ai/market/active.json',{headers});assert.equal(good.status,200);assert.equal(good.headers.get('cache-control'),'private, no-store');assert.equal(good.headers.get('access-control-allow-origin'),origin);
  const preflight=await call('/api/ai/market/active.json',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Headers':'authorization'}});assert.equal(preflight.status,204);assert.ok(preflight.headers.get('access-control-allow-headers').includes('Authorization'));
  assert.equal((await call('/api/ai/market/active.json',{headers:{...headers,Origin:'https://evil.test'}})).status,403);
@@ -75,8 +75,60 @@ test('Web Pages dùng bearer ở RAM, bỏ cookie bên thứ ba, chặn gửi to
  const fetcher=async(url,options)=>{calls.push({url,options});return url.endsWith('/session')?Response.json({error:'login'},{status:401}):url.endsWith('/login')?Response.json({role:'owner',token:'a'.repeat(64),csrf:'fixture-csrf'}):Response.json({ok:true},{status:expired?401:200});};
  const c=vm.createContext({window:root,document,location:{href:'https://kalm-d.github.io/tracker/',reload(){reloads++;}},fetch:fetcher,URL,TrackerAutomaticData:automatic});
  await vm.runInContext(fs.readFileSync(path.join(rootPath(),'public/shared/private-market-ui.js'),'utf8'),c);assert.equal(form.hidden,false);
- await listeners.submit({preventDefault(){}});assert.equal(mounts,1);assert.equal(password.value,'');assert.equal(root.TrackerAccountId,undefined);
+ await listeners.submit({preventDefault(){}});assert.equal(mounts,1);assert.equal(password.value,'');assert.equal(root.TrackerAccountId,undefined);assert.equal(root.TrackerAlertAccountId,'owner');
  await root.TrackerPrivateFetch('https://tracker-ai-free.onrender.com/api/ai/market/active.json');assert.equal(calls.at(-1).options.credentials,'omit');assert.equal(calls.at(-1).options.headers.Authorization,'Bearer '+'a'.repeat(64));assert.equal(calls.at(-1).options.redirect,'error');
- assert.throws(()=>root.TrackerPrivateFetch('https://evil.test/'),/máy chủ khác/);expired=true;await root.TrackerPrivateFetch('https://tracker-ai-free.onrender.com/api/ai/market/active.json');assert.equal(reloads,1);
+ assert.throws(()=>root.TrackerPrivateFetch('https://evil.test/'),/máy chủ khác/);expired=true;await root.TrackerPrivateFetch('https://tracker-ai-free.onrender.com/api/ai/market/active.json');assert.equal(reloads,1);assert.equal(root.TrackerAlertAccountId,null);
  function rootPath(){return path.resolve(__dirname,'..');}
+});
+
+
+test('Lịch DNSE: chuyển năm, nghỉ lễ, trước đóng cửa và ngày chưa đủ bằng chứng đều không phát hành',()=>{
+ const enabled={TRACKER_DNSE_EOD_ENABLED:'true'};
+ for(const date of ['2027-01-01','2027-01-04','2027-02-08','2027-12-31']){
+  const p=E.plan(enabled,new Date(date+'T09:17:00Z'));assert.equal(p.run,false);assert.equal(p.reason,'CALENDAR_UNVERIFIED');
+ }
+ for(const at of ['2026-11-24T09:17:00Z','2026-11-25T02:15:00Z']){
+  const q=Q.assess({asOf:'2026-11-23',snapshotKind:'EOD'},new Date(at));assert.equal(q.expectedSession,'2026-11-23');assert.equal(q.status,'FRESH');
+ }
+ assert.equal(E.plan(enabled,new Date('2026-11-24T09:17:00Z')).reason,'NON_TRADING_DAY');
+ assert.equal(E.plan(enabled,new Date('2026-12-31T09:17:00Z')).run,true);
+ assert.equal(E.plan(enabled,new Date('2026-12-04T07:59:00Z')).reason,'SESSION_NOT_CLOSED');
+ assert.equal(E.plan(enabled,new Date('2026-09-02T09:17:00Z')).reason,'NON_TRADING_DAY');
+ assert.equal(E.plan({},new Date('2026-12-04T09:17:00Z')).reason,'DNSE_PRIVATE_DISABLED');
+ const q=Q.assess({asOf:'2026-12-31',snapshotKind:'EOD'},new Date('2027-01-04T09:17:00Z'));
+ assert.equal(q.expectedSession,null);assert.ok(q.reasonCodes.includes('CALENDAR_UNVERIFIED'));
+});
+
+test('Không phát sinh dữ liệu mới: không ghi archive/manifest, không đổi thời điểm phát hành',async()=>{
+ const dir=directory();try{const s=storeFixture();await E.restore(s,dir,now);const original=s.objects.get('active.json');
+ const p=fixture();p.meta.generatedAt=now.toISOString();const file=path.join(dir,'candidate.json');fs.writeFileSync(file,JSON.stringify(p));P.publish(file,dir,{sourceProvider:'DNSE',now});
+ const result=await E.upload(s,dir,{now,previous:s.p});assert.equal(result.status,'UNCHANGED');assert.equal(result.reason,'NO_NEW_DATA');assert.equal(s.writes.length,0);assert.equal(s.objects.get('active.json'),original);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('Chỉ báo PUBLISHED sau read-back khớp manifest, lỗi đọc lại không báo thành công',async()=>{
+ const dir=directory();try{const s=storeFixture();await E.restore(s,dir,now);const p=fixture();p.symbols[1].rows.at(-1)[4]=10.5;
+ const file=path.join(dir,'candidate.json');fs.writeFileSync(file,JSON.stringify(p));P.publish(file,dir,{sourceProvider:'DNSE',now});
+ const get=s.get.bind(s);s.get=async name=>{if(name==='active.json'&&s.writes.includes(name))throw Error('FIXTURE READ BACK FAILED');return get(name);};
+ await assert.rejects(E.upload(s,dir,{now,previous:s.p}),/READ BACK FAILED/);
+ s.get=get;s.objects.set('active.json',Buffer.from(JSON.stringify(s.m)));s.writes.length=0;
+ const result=await E.upload(s,dir,{now,previous:s.p});assert.equal(result.status,'PUBLISHED');assert.equal(result.publishedAt,now.toISOString());assert.equal(M.manifest(await s.get('active.json')).active.publicationVerified,true);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('Publisher độc lập cũng chặn lịch 2027; không làm mất baseline',()=>{
+ const dir=directory();try{const file=path.join(dir,'candidate.json');fs.writeFileSync(file,JSON.stringify(fixture()));
+ assert.throws(()=>P.publish(file,dir,{sourceProvider:'DNSE',now:new Date('2027-01-04T09:17:00Z')}),/Lịch giao dịch/);assert.equal(fs.existsSync(path.join(dir,'active.json')),false);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('Báo cáo private giữ skip/no-op; job lỗi hoặc dừng trước upload luôn FAILED',async()=>{
+ const dir=directory();try{const s=storeFixture(),env={TRACKER_DNSE_RESULT:path.join(dir,'result.json'),GITHUB_STEP_SUMMARY:path.join(dir,'summary.txt')};
+ for(const [input,jobStatus,expected]of [[{status:'SKIPPED',reason:'DNSE_PRIVATE_DISABLED'},'success','SKIPPED'],[{status:'UNCHANGED',reason:'NO_NEW_DATA'},'success','UNCHANGED'],[{status:'READY',reason:'SESSION_READY'},'success','FAILED'],[{status:'PUBLISHED',reason:'PUBLICATION_CONFIRMED'},'failure','FAILED'],[{status:'READY'},'cancelled','FAILED']]){
+  E.record(input,env,now);const result=await E.report({...env,TRACKER_DNSE_JOB_STATUS:jobStatus},now,s);assert.equal(result.status,expected);assert.equal(JSON.parse(await s.get('status.json')).status,expected);
+ }
+ assert.ok(s.writes.every(name=>name==='status.json'));assert.ok(!fs.readFileSync(env.GITHUB_STEP_SUMMARY,'utf8').includes('fixture-key'));
+ s.failure=true;await assert.rejects(E.report(env,now,s));
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

@@ -1,0 +1,58 @@
+{
+  "version": "vn-cash-2026-reviewed-20261210",
+  "reviewedAt": "2026-12-10",
+  "marketScope": [
+    "HOSE cổ phiếu",
+    "HNX cổ phiếu",
+    "UPCoM"
+  ],
+  "verifiedRangeInherited": {
+    "from": "2026-01-01",
+    "to": "2026-12-31",
+    "baselineVersion": "vn-cash-2026-reviewed-20261102",
+    "note": "Giữ lịch nền của repo; các ngày chưa đủ chứng cứ bên dưới bị chặn riêng."
+  },
+  "pendingRanges": [
+    {
+      "from": "2027-01-01",
+      "to": "2027-12-31",
+      "status": "UNVERIFIED",
+      "reason": "Chưa thu thập được thông báo chính thức áp dụng cho cổ phiếu của HOSE/HNX; kết quả tìm kiếm không chứng minh rằng thông báo chưa tồn tại. Không thêm ngày nghỉ hoặc mở phạm vi lịch."
+    }
+  ],
+  "unverifiedDates": [],
+  "sources": [
+    {
+      "url": "https://hnx.vn/vi-vn/chi-tiet-lich-nghi-gd-60021971.html",
+      "scope": "Lịch nền 2026 từ repo"
+    },
+    {
+      "url": "https://stoxvn.hnx.vn/vi-vn/chi-tiet-lich-nghi-gd-60023268.html",
+      "scope": "Cập nhật Quốc khánh 2026 từ repo"
+    },
+    {
+      "url": "https://staticfile.hsx.vn/Uploads/UploadDocuments/2426350/20251225_Thong%20bao%20%20ve%20%20viec%20cap%20nhat%20lich%20nghi%20giao%20dich%20Tet%20Duong%20lich%202026%20toan%20thi%20truong.pdf",
+      "scope": "Cập nhật Tết Dương lịch 2026 từ repo"
+    },
+    {
+      "url": "https://hsc.hnx.vn/vi-vn/chi-tiet-lich-nghi-gd-60023839.html?_page=1",
+      "scope": "HNX: ngày Văn hóa Việt Nam 2026",
+      "observed": "Nội dung được chỉ mục: nghỉ 24/11, giao dịch lại 25/11; thông báo 10/11/2026. Đường hnx.vn gốc chưa truy cập được qua công cụ duyệt."
+    },
+    {
+      "url": "https://abspre.hnx.vn/vi-vn/m-tin-tuc-hnx/Thong%20bao%20ve%20viec%20cong%20bo%20lich%20nghi%20giao%20dich%20thi%20truong%20cong%20cu%20no%20nam%202027-569774-0.html",
+      "scope": "Công cụ nợ 2027",
+      "decision": "REJECTED_FOR_EQUITIES",
+      "reason": "Thông báo 09/07/2025 cho thị trường công cụ nợ; không thay lịch cổ phiếu."
+    },
+    {
+      "url": "https://vsdc.vn/vi/ad/202680",
+      "scope": "Nghỉ Ngày Văn hóa Việt Nam 24/11/2026"
+    },
+    {
+      "url": "https://www.vnx.vn/vi/thong-tin-tu-sgdck/VNX_QLHD/10005381",
+      "scope": "Tạm ngừng riêng nhóm HNX, không đóng HOSE/UPCoM"
+    }
+  ],
+  "releaseRequirement": "Lưu thông báo gốc, số văn bản, ngày ban hành, phạm vi thị trường và mọi cập nhật; chỉ mở phạm vi đủ bằng chứng; chạy test chuyển năm và ngày nghỉ trước khi bật lịch thật."
+}

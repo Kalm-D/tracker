@@ -6340,6 +6340,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
             </div>
           </div>
         </div>
+        <section id="tradingPlan" aria-label="Kế hoạch giao dịch"></section>
         <div id="detailNotes" class="mini" style="margin-top:14px;"></div>
       </div>
     </div>
@@ -6350,6 +6351,8 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
   <script src="./shared/watchlist-data.js"></script>
   <script src="./shared/data-status.js" defer></script>
   <script src="./shared/tracker-engine.js"></script>
+  <script src="./shared/trading-plan.js"></script>
+  <link rel="stylesheet" href="./shared/trading-plan.css">
   <script src="./shared/period-rankings.js?v=2"></script>
   <script src="./shared/analysis-context.js"></script>
   <script>
@@ -7021,11 +7024,22 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       return {ticker,exchange:last.exchange,sector:last.sector,date:last.date,close:last.close,rows,referenceOnly:true,setupSummary:reason,dataQualityLabel:reason};
     }
 
+    function refreshTradingPlan() {
+      const ticker=state.selectedTicker;
+      if(!ticker)return;
+      if($("modalBackdrop").style.display!=="flex")delete $("tradingPlan").dataset.planKey;
+      const rows=state.fullSeries.get(ticker)||[];
+      TrackerTradingPlan.mount($("tradingPlan"),{ticker,rows,asOf:state.analysisContext?.asOf||rows.at(-1)?.date,meta:state.dataMeta||{},now:new Date(),settings:settings(),dataStatus:state.dataQuality?.status});
+    }
+    window.addEventListener('tracker-data-status',()=>{if($("modalBackdrop").style.display==='flex')refreshTradingPlan();});
+    setInterval(()=>{if($("modalBackdrop").style.display==='flex')refreshTradingPlan();},60000);
+
     function openReferenceDetail(x) {
       state.selectedTicker=x.ticker;$("modalTitle").textContent=x.ticker+' — Tra cứu dữ liệu';$("modalSubtitle").textContent='Dữ liệu tới '+x.date+' · '+x.setupSummary;
       $("modalWatchBtn").textContent=state.watchlist.has(x.ticker)?'Bỏ khỏi Watchlist':'Thêm Watchlist';
       $("detailFacts").innerHTML=[['Giá quan sát',fmtPrice(x.close)],['Ngày dữ liệu',x.date],['Khối lượng (CP)',fmtNum(x.rows.at(-1).volume,0)],['Điều kiện phân tích',x.setupSummary],['Tracker Score / RS','Chưa đủ dữ liệu cùng kỳ']].map(([k,v])=>`<div class="fact"><div class="k">${escapeHtml(k)}</div><div class="v">${escapeHtml(v)}</div></div>`).join('');
       $("detailNotes").textContent='Giữ dữ liệu gốc và Watchlist để tra cứu; chưa xác nhận tín hiệu hoặc thứ hạng hiện hành cho mã này.';
+      refreshTradingPlan();
       $("modalBackdrop").style.display='flex';setTimeout(()=>drawChart(x),20);
     }
 
@@ -7499,6 +7513,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         <p style="margin-top:8px;">Full Engine: Grade <b>${escapeHtml(x.trackerGrade || "—")}</b> | Tracker Score <b>${Number.isFinite(x.trackerScore) ? x.trackerScore : "—"}</b> | Market Fit <b>${Number.isFinite(x.marketFitScore) ? x.marketFitScore : "—"}</b> | Risk Score <b>${Number.isFinite(x.riskScore) ? x.riskScore : "—"}</b>.</p>
         <p style="margin-top:8px;">Kết luận hệ thống: <b>${escapeHtml(x.trackerAction || "—")}</b>. ${allowed ? "Setup đang khớp môi trường và có risk tương đối chấp nhận." : "Chưa đủ điều kiện để xem là setup ưu tiên; cần chờ xác nhận hoặc risk đẹp hơn."}</p>
         <p style="margin-top:8px;">Điểm và tín hiệu chỉ dùng tập đủ dữ liệu cùng kỳ của phiên đang chọn; mã thiếu kỳ được giữ để tra cứu. Tracker chỉ hỗ trợ lọc và xếp hạng, không phải khuyến nghị mua/bán tự động.</p>`;
+      refreshTradingPlan();
       $("modalBackdrop").style.display = "flex";
       setTimeout(() => drawChart(x), 20);
     }
@@ -11201,5 +11216,8 @@ media.addEventListener('change',sync);if(document.readyState==='loading')documen
 <script src="./shared/fflate.min.js"></script>
 <script src="./shared/personal-data.js"></script>
 <script src="./shared/personal-ui.js" defer></script>
+<link rel="stylesheet" href="./shared/watchlist-alerts.css">
+<script src="./shared/watchlist-alerts.js"></script>
+<script src="./shared/watchlist-alerts-ui.js"></script>
 </body>
 </html>

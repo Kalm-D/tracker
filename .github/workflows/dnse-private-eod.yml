@@ -13,6 +13,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    env:
+      TRACKER_DNSE_RESULT: ${{ runner.temp }}/dnse-result.json
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
@@ -44,3 +46,10 @@ jobs:
           SUPABASE_URL: https://ckuoasopcyansrydvnam.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node tools/run-private-dnse-eod.cjs --publish
+      - name: Ghi kết quả chạy vào kho private, không đồng nhất job xanh với phát hành
+        if: always()
+        env:
+          TRACKER_DNSE_JOB_STATUS: ${{ job.status }}
+          SUPABASE_URL: https://ckuoasopcyansrydvnam.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node tools/run-private-dnse-eod.cjs --report
