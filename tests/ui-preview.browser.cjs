@@ -23,7 +23,7 @@ const server=http.createServer((req,res)=>{
    const desktop=width>768;
    const tab=(old,mobile)=>page.locator(desktop?old:mobile);
    const screen=()=>tab('#tracker140Nav [data-v="screener"]','[data-mx-view="screener"]').click();
-   const lab=()=>tab('#tracker140Nav [data-v2="lab"]','[data-mx-view="lab"]').click();
+   const market=()=>tab('#tracker140Nav [data-v2="dashboard"]','[data-mx-view="dashboard"]').click();
    const maxX=()=>page.evaluate(()=>document.documentElement.scrollWidth);
    assert.equal(await page.locator('#uiPreviewSummary').getAttribute('data-state'),'missing');
    assert.equal(await page.locator('#settingsChildren > #trackerPreviewCsv').count(),1);
@@ -33,11 +33,20 @@ const server=http.createServer((req,res)=>{
    await bell.click();await page.locator('#v2NotifyPanel').waitFor({state:'visible'});assert.match(await page.locator('#v2NotifyPanel').innerText(),/Chưa có thông báo/i);
    const h=await page.locator('#v2NotifyPanel').evaluate(n=>n.getBoundingClientRect().height);assert.ok(h>=100,h);
    await page.keyboard.press('Escape');await page.locator('#v2NotifyPanel').waitFor({state:'hidden'});
-   await lab();await page.locator('#t140-v2lab .uip-missing').waitFor({state:'visible'});
-   const missing=page.locator('#t140-v2lab .uip-missing');
-   await missing.getByRole('button',{name:/VNDIRECT/}).click();await page.locator('#uiPreviewDataDetails[open]').waitFor();assert.match(await page.locator('#uiPreviewDataDetails').innerText(),/VNDIRECT/);
-   await page.keyboard.press('Escape');await page.locator('#uiPreviewDataDetails').waitFor({state:'hidden'});
+   const missing=page.locator('.app>.grid>main > .uip-missing');
    await missing.getByRole('button',{name:/Dùng demo/}).click();await page.locator('#uiPreviewSummary[data-state="demo"]').waitFor();
+   assert.equal(await page.locator('#tracker140Nav button[hidden][data-v2=lab]').count(),1);
+   await page.locator('#resultBody .compact-ticker').first().waitFor();
+   assert.equal(await page.locator('#compactModes [aria-pressed=true]').innerText(),'Tất cả');
+   assert.equal(await page.locator('#resultBody tr').first().locator('td:not(.compact-column-hidden)').count(),7);
+   await page.locator('.compact-columns summary').click();
+   await page.getByLabel('RS 3 tháng',{exact:true}).check();
+   assert.equal(await page.locator('#resultBody tr').first().locator('td:not(.compact-column-hidden)').count(),8);
+   await page.getByRole('button',{name:'Cột mặc định'}).click();await page.locator('.compact-columns summary').click();
+   await page.locator('#compactModes [data-compact-mode=evidence]').click();
+   await page.locator('#compactEvidenceHost tbody button').first().waitFor();await screen();
+   await page.locator('#compactModes [data-compact-mode=all]').click();
+   await page.locator('#resultBody .compact-ticker').first().click();
    await page.locator('#t140-v2lab .ui-preview-lab-chart').waitFor({state:'visible',timeout:25000});
    assert.ok(await page.locator('#t140-v2lab .ui-preview-lab-chart canvas').count());
    assert.equal(await page.getByRole('main').count(),1);
@@ -58,7 +67,7 @@ const server=http.createServer((req,res)=>{
    assert.ok(await maxX()<=width+1,'overflow lab '+width+': '+await maxX());
    if(desktop){
     await page.evaluate(()=>scrollTo(0,420));await page.waitForTimeout(200);assert.ok((await page.locator('.topbar').boundingBox()).y<12);
-    await tab('#tracker140Nav [data-v="overview"]','[data-mx-view="overview"]').click();await page.locator('#t140-overview [data-preview-playbook-open]').click();await page.locator('#playbookBackdrop').waitFor({state:'visible'});
+    await market();await page.locator('#t140-v2dashboard [data-preview-playbook-open]').click();await page.locator('#playbookBackdrop').waitFor({state:'visible'});
     const front=await page.locator('#closePlaybookBtn').evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});assert.equal(front,true);
     await page.keyboard.press('Escape');await page.locator('#playbookBackdrop').waitFor({state:'hidden'});
     await page.locator('#settingsToggle').click();
@@ -76,7 +85,7 @@ const server=http.createServer((req,res)=>{
 
    }else{
     await page.locator('[data-mx-view="more"]').click();
-    await page.getByRole('button',{name:'Nhập CSV / Data Center',exact:true}).last().click();
+    await page.locator('.mx-sheet').getByRole('button',{name:'Nhập CSV / Data Center',exact:true}).click();
    }
    await page.locator('#dataCenterPanel').waitFor({state:'visible'});
    assert.equal(await page.locator('#dataCenterPanel .slot-head label').count(),3);

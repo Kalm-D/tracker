@@ -1,0 +1,60 @@
+/* One daily workspace; the legacy engines still own the underlying data. */
+html body:not(#_):not(#__) .app>.grid { grid-template-columns:minmax(0,1fr)!important }
+html body:not(#_):not(#__) .app>.grid>aside.settings { display:none!important }
+html body:not(#_):not(#__) :is(.compact-toolbar,.compact-columns,#compactAdvanced,#compactSettingsTools) {min-width:0}
+.compact-toolbar {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 12px}
+.compact-toolbar button[aria-pressed=true] {outline:2px solid var(--accent-label,var(--accent,currentColor));outline-offset:-2px;font-weight:700}
+.compact-toolbar button:disabled {opacity:.55}
+.compact-result-count {margin:4px 0 0;color:var(--muted);font-size:.84rem}
+.compact-columns {position:relative;font-size:.87rem}
+.compact-columns summary,#compactAdvanced summary,#compactSettingsTools summary {cursor:pointer;font-weight:650;padding:.65rem}
+#compactColumnOptions {background:var(--surface,#172338);padding:10px;border:1px solid var(--line,#60708f);border-radius:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}
+#compactColumnOptions label {display:flex;gap:6px;align-items:center}
+#compactColumnOptions button {grid-column:1/-1;justify-self:start}
+.compact-date {display:block;color:var(--muted);font-size:.72rem}
+.compact-ticker {background:none;border:0;color:inherit;font:inherit;font-weight:800;padding:4px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+#compactAdvanced,#compactSettingsTools {border:1px solid var(--line,#41516a);border-radius:12px;padding:4px 10px;margin:12px 0}
+#compactSettingsTools #quantConfig {margin:0!important}
+#compactAdvanced .sidebar-pipeline-panel {margin-block:10px}
+#compactAdvanced #trackerScorePanel .panel-body {display:block}
+#compactAdvanced #trackerScorePanel :is(.panel-head,.footer-note,#trackerScoreSummary,#engineIntersection),#compactAdvanced .sidebar-subhead .status-line {display:none!important}
+html body:not(#_):not(#__) .app>.grid>main>.cards,html body:not(#_):not(#__) .app>.grid>main>#regimePlaybookPanel {display:none!important}
+html body:not(#_):not(#__) #resultTableWrap td.compact-column-hidden,
+html body:not(#_):not(#__) #resultTableWrap th.compact-column-hidden,
+html body:not(#_):not(#__) #resultTableWrap td.actions-cell>[data-detail],
+html body:not(#_):not(#__) #resultTableWrap .dx6-mobile-detail {display:none!important}
+html body:not(#_):not(#__) #resultTableWrap table {width:100%!important;min-width:0!important}
+html body:not(#_):not(#__) #resultTableWrap tr>td {min-width:0!important}
+html body:not(#_):not(#__) #resultTableWrap td .pill {white-space:normal!important}
+html body:not(#_):not(#__) #resultTableWrap .compact-ticker:focus-visible {outline:2px solid currentColor}
+html body:not(#_):not(#__) #resultTableWrap :is(td,th){padding-inline:8px!important}
+html body:not(#_):not(#__) #compactEvidenceHost {min-width:0}
+#compactEvidenceHost .v2-tablewrap {overflow-x:auto}
+#uiPreviewDataDetails #qualityPanel {margin-top:0}
+@media (min-width:769px) {
+ #compactColumnOptions {position:absolute;z-index:20;inset-inline-end:0;min-width:240px}
+ html body:not(#_):not(#__) #resultTableWrap table {display:table!important;table-layout:auto}
+ html body:not(#_):not(#__) #resultTableWrap thead {display:table-header-group!important}
+ html body:not(#_):not(#__) #resultTableWrap tbody {display:table-row-group!important}
+ html body:not(#_):not(#__) #resultTableWrap tr {display:table-row!important}
+ html body:not(#_):not(#__) #resultTableWrap :is(td,th):not(.compact-column-hidden) {display:table-cell!important}
+ html body:not(#_):not(#__) #resultTableWrap td::before {display:none!important}
+}
+@media (max-width:768px) {
+ html body:not(#_):not(#__) #compactAdvanced {display:none!important}
+ html body:not(#_):not(#__) #resultTableWrap {overflow:visible!important}
+ html body:not(#_):not(#__) #resultTableWrap table {display:block!important}
+ html body:not(#_):not(#__) #resultTableWrap thead {display:none!important}
+ html body:not(#_):not(#__) #resultTableWrap tbody {display:grid!important;gap:8px!important}
+ html body:not(#_):not(#__) #resultTableWrap tbody>tr {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;overflow:hidden}
+ html body:not(#_):not(#__) #resultTableWrap tbody>tr :is(td.stock-main,td.actions-cell) {grid-column:auto!important;position:static!important}
+ html body:not(#_):not(#__) #resultTableWrap tbody>tr td:not(.compact-column-hidden) {display:block!important;white-space:normal!important;overflow-wrap:anywhere!important;text-align:start!important}
+ html body:not(#_):not(#__) #resultTableWrap tbody>tr td::before {display:block!important;content:attr(data-label);margin-bottom:2px}
+ html body:not(#_):not(#__) #resultTableWrap tbody>tr td.stock-main::before {display:none!important}
+ html body:not(#_):not(#__) .compact-columns {width:100%}
+ html body:not(#_):not(#__) #resultTableWrap tbody>tr [data-label="Thao tác"]::before {display:none!important}
+ html body:not(#_):not(#__) #resultTableWrap .compact-ticker {min-height:38px}
+ html body:not(#_):not(#__) #resultTableWrap tbody>tr td[data-label="Setup"]::before {content:"Tín hiệu"}
+ html body:not(#_):not(#__) #resultTableWrap tbody>tr td[data-label="Grade"]::before {content:"Hạng"}
+ html body:not(#_):not(#__) #resultTableWrap tbody>tr td[data-label="Risk"]::before {content:"Rủi ro"}
+}

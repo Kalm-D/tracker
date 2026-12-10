@@ -1,11 +1,9 @@
 (function () {
   'use strict';
   const areas = [
-    ['.app>.grid>main', 'Screener'],
-    ['#t140-v2dashboard', 'Dashboard Pro'],
-    ['#t140-v2lab', 'Research Lab'],
-    ['#t140-overview', 'Market Classic'],
-    ['[data-ui-preview-cross-filter],#resultTableWrap', 'Lọc chéo', true]
+    ['.app>.grid>main', 'Sàng lọc'],
+    ['#t140-v2dashboard', 'Thị trường'],
+    ['#t140-v2lab', 'Chi tiết mã']
   ];
   const ownedDetailIds = ['privateMarketLogin', 'automaticDataPanel', 'marketPublicationStatus', 'trackerDataStatus', 'personalDataPanel'];
   const qualityLabels = {FRESH:'Đủ phiên', DELAYED:'Dữ liệu trễ', STALE:'Dữ liệu cũ', INVALID:'Dữ liệu không hợp lệ'};
@@ -80,7 +78,6 @@
 
     const cards = new Map();
     const portable = window.TRACKER_UI_PORTABLE === true;
-    const unavailable = 'VNDIRECT thử nghiệm: chưa xác minh quyền sử dụng và nguồn dữ liệu. Chưa kết nối, không gửi yêu cầu đến VNDIRECT.';
     function update() {
       const state = window.TrackerDataBridge?.getState();
       for (const id of ownedDetailIds) {
@@ -153,9 +150,7 @@
           if (input) return input.click();
           show(e.currentTarget, false, 'Không tìm thấy công cụ nhập CSV.');
         });
-        const vd = btn('Về VNDIRECT thử nghiệm', e => show(e.currentTarget, false, unavailable));
-        vd.setAttribute('aria-haspopup', 'dialog');
-        controls.append(demo, csv, vd); card.append(heading, context, controls);
+        controls.append(demo, csv); card.append(heading, context, controls);
         card.hidden = !model.missing;
         if (adjacent) anchor.before(card); else anchor.prepend(card);
         cards.set(area, card);
