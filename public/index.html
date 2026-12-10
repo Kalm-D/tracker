@@ -6322,7 +6322,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
                     <th data-sort="riskScore">Risk Score</th>
                     <th data-sort="riskPct">Rủi ro</th>
                     <th data-sort="trackerAction">Action</th>
-                    <th>Lưu</th>
+                    <th class="screener-info-heading" scope="col" aria-label="Thông tin đánh giá">i</th>
                   </tr>
                 </thead>
                 <tbody id="resultBody"></tbody>
@@ -7563,7 +7563,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       return "warn";
     }
 
-    function rowHtml(x) {
+    function rowHtml(x, compact = false) {
       return `<tr>
         <td class="stock-main" data-label="Mã"><span class="ticker">${escapeHtml(x.ticker)}</span></td>
         <td data-label="Sàn">${escapeHtml(x.exchange)}</td>
@@ -7588,8 +7588,9 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         <td class="numcell" data-label="Risk">${fmtPct(x.riskPct, 1)}</td>
         <td data-label="Action">${escapeHtml(x.trackerAction || "—")}</td>
         <td class="actions-cell" data-label="Thao tác">
-          <button class="btn small" data-detail="${x.ticker}">Chi tiết</button>
-          <button class="btn small ${state.watchlist.has(x.ticker) ? "warn" : "good"}" data-watch="${x.ticker}">${state.watchlist.has(x.ticker) ? "Bỏ lưu" : "Lưu"}</button>
+          ${compact ? '<button type="button" class="btn small screener-info-btn" aria-haspopup="dialog" aria-label="Thông tin đánh giá '+escapeHtml(x.ticker)+'" data-screener-info="'+escapeHtml(x.ticker)+'">i</button>' :
+          `<button class="btn small" data-detail="${x.ticker}">Chi tiết</button>
+          <button class="btn small ${state.watchlist.has(x.ticker) ? "warn" : "good"}" data-watch="${x.ticker}">${state.watchlist.has(x.ticker) ? "Bỏ lưu" : "Lưu"}</button>`}
         </td>
       </tr>`;
     }
@@ -8470,15 +8471,86 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       $("compactNext").disabled=first+compactPageSize>=rows.length;
       $("compactPage").textContent=(first+1)+"–"+Math.min(first+compactPageSize,rows.length)+" / "+rows.length;
       const pageRows=rows.slice(first,first+compactPageSize);
-      body.innerHTML=pageRows.map(x=>rowHtml(x).replace('<span class="ticker">'+escapeHtml(x.ticker)+'</span>',
+      body.innerHTML=pageRows.map(x=>rowHtml(x,true).replace('<span class="ticker">'+escapeHtml(x.ticker)+'</span>',
         '<button type="button" class="compact-ticker ticker" data-detail="'+escapeHtml(x.ticker)+'">'+escapeHtml(x.ticker)+'</button>'+
         (state.analysisContext?.asOf&&x.date!==state.analysisContext.asOf?'<small class="compact-date">Khác phiên · '+escapeHtml(x.date||"—")+'</small>':''))).join('');
       body.querySelectorAll("[data-detail]").forEach(btn=>btn.addEventListener("click",()=>openTrackerTicker(btn.dataset.detail)));
-      body.querySelectorAll("[data-watch]").forEach(btn=>btn.addEventListener("click",()=>toggleWatch(btn.dataset.watch)));
       $("screenerQuickChart").hidden=!pageRows.length;
       sparkSnapshot={metrics:state.metrics,rows:pageRows,analysisDate,selectionKey:key+"|"+compactOffset};
       updateScreenerSpark();
     }
+    // Explain the already-computed grade; do not rescore or fetch a second snapshot.
+    function openScreenerAssessment(ticker) {
+      const metric=()=>state.metrics.find(x=>x.ticker===ticker);
+      const x=metric();
+      if(!x)return;
+      const dialog=document.createElement("dialog");
+      dialog.className="screener-assessment";
+      dialog.setAttribute("aria-labelledby","screenerAssessmentTitle");
+      const number=n=>Number.isFinite(n)?fmtNum(n,0):"—";
+      const bands={"A+":"82 trở lên","A":"70–81","B":"58–69","Watch":"45–57","Risky":"dưới 45"};
+      const grade=x.trackerGrade||"—";
+      const gradeReason=x.quantSignalBlocked||grade==="Data Check"?"Dữ liệu cần kiểm tra trước khi lập tín hiệu.":
+        grade==="IPO Watch"?"Chưa đủ lịch sử để xếp hạng theo bộ điểm dài hạn.":
+        grade==="Avoid"?"Mã vướng điều kiện loại của bộ lọc, không xếp hạng theo ngưỡng điểm.":
+        bands[grade]&&Number.isFinite(x.trackerScore)?"Điểm "+number(x.trackerScore)+"/100 thuộc ngưỡng "+bands[grade]+" của hạng "+grade+".":"Chưa đủ dữ liệu để giải thích hạng.";
+      const context=state.analysisContext?.asOf;
+      const status=state.dataQuality?.status;
+      const demo=state.dataMeta?.isDemo===true;
+      const old=!demo&&((context&&x.date!==context)||(x.dataQuality&&x.dataQuality!=="D0")||["DELAYED","STALE","ERROR","INVALID","MISSING"].includes(status));
+      const cautions=[];
+      if(demo)cautions.push("Dữ liệu mẫu, không dùng để quyết định giao dịch.");
+      if(old)cautions.push("Dữ liệu không cùng phiên hoặc đã trễ. Kiểm tra phiên mới trước khi sử dụng đánh giá.");
+      if(x.quantSignalBlocked||grade==="Data Check")cautions.push("Bộ tính đang chặn tín hiệu do chất lượng dữ liệu.");
+      if(x.distributionPass)cautions.push("Có cảnh báo phân phối trên mã: giá dưới MA50, sức mạnh tương đối suy yếu"+(Number.isFinite(x.downVol20)?", "+x.downVol20+" phiên giảm đi kèm khối lượng cao trong 20 phiên.":"."));
+      if(x.breakdownPass)cautions.push("Bộ lọc phát hiện dấu hiệu gãy xu hướng hoặc thanh khoản quá yếu.");
+      if(x.liquidityPass===false)cautions.push("Chưa đạt bộ lọc thanh khoản.");
+      const cap=TrackerEngine.SCORE_PROFILES?.[x.scoreProfile]?.[6];
+      if(Number.isFinite(cap)&&cap<100)cautions.push("Chế độ điểm theo thị trường giới hạn tối đa "+cap+"/100.");
+      const next=old||x.quantSignalBlocked||grade==="Data Check"?"Chờ dữ liệu hợp lệ của phiên mới, chưa dùng tín hiệu hiện tại.":
+        x.distributionPass?"Tạm không ưu tiên. Chờ cảnh báo phân phối hết và xu hướng được xác nhận lại.":
+        x.avoidPass||grade==="Avoid"||grade==="Risky"||(Number.isFinite(x.riskScore)&&x.riskScore<40)?"Không ưu tiên theo dõi. Đánh giá lại khi tín hiệu và rủi ro cải thiện.":
+        grade==="A+"||grade==="A"?"Ưu tiên theo dõi trong Watchlist. Chờ setup và điểm vào được xác nhận.":
+        grade==="B"||grade==="Watch"||grade==="IPO Watch"?"Có thể lưu để theo dõi. Chờ tín hiệu rõ hơn, chưa xem hạng này là điểm mua.":
+        "Quan sát đến khi có đủ dữ liệu và tín hiệu.";
+      const rows=[
+        ["Setup",x.setupSummary||"Chưa có dữ liệu"],["Xu hướng",x.trendStage||"—"],
+        ["Khớp thị trường",number(x.marketFitScore)],["Điểm setup / xu hướng",number(x.setupScore)+" / "+number(x.trendScore)],
+        ["Sức mạnh tương đối (RS)",number(x.rsScore)],["Điểm khối lượng",number(x.volumeScore)],
+        ["Điểm rủi ro",number(x.riskScore)],["Khoảng cách đến stop",fmtPct(x.riskPct,1)]
+      ];
+      const factors=[["Khớp thị trường",x.marketFitScore],["Setup",x.setupScore],["Xu hướng",x.trendScore],
+        ["RS",x.rsScore],["Quản trị rủi ro",x.riskScore],["Khối lượng",x.volumeScore]].filter(([,n])=>Number.isFinite(n)).sort((a,b)=>b[1]-a[1]);
+      const high=factors[0],low=factors.at(-1);
+      const rationale=Number.isFinite(x.trackerScore)&&high&&low&&high[1]!==low[1]?
+        "Điểm thành phần cao nhất: "+high[0]+" ("+number(high[1])+"/100). Thấp nhất: "+low[0]+" ("+number(low[1])+"/100).":"";
+      dialog.innerHTML=`<header><h2 id="screenerAssessmentTitle">${escapeHtml(ticker)} · Đánh giá</h2><button type="button" class="btn small" data-close-assessment autofocus>Đóng</button></header>
+        <p class="screener-assessment-date">Phiên ${escapeHtml(x.date||"—")}</p>
+        <section><h3>Vì sao xếp hạng ${escapeHtml(grade)}?</h3><p>${escapeHtml(gradeReason)}</p>
+        ${rationale?`<p>${escapeHtml(rationale)}</p>`:""}
+        <dl>${rows.map(([label,value])=>`<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl></section>
+        ${cautions.length?`<section><h3>Lưu ý</h3><ul>${cautions.map(t=>`<li>${escapeHtml(t)}</li>`).join("")}</ul></section>`:""}
+        <section><h3>Theo dõi tiếp thế nào?</h3><p>${escapeHtml(next)}</p></section>
+        <footer><button type="button" class="btn small" data-save-assessment></button><small>Đánh giá kỹ thuật cuối phiên</small></footer>`;
+      const save=dialog.querySelector("[data-save-assessment]");
+      const updateSave=()=>{save.textContent=state.watchlist.has(ticker)?"Bỏ khỏi Watchlist":"Thêm vào Watchlist";};
+      updateSave();
+      save.onclick=()=>{if(!metric())return;toggleWatch(ticker);updateSave();};
+      const close=()=>{
+        window.removeEventListener("tracker-session",close);
+        if(dialog.open)dialog.close();
+        dialog.remove();
+        [...$("resultBody").querySelectorAll("[data-screener-info]")].find(b=>b.dataset.screenerInfo===ticker)?.focus({preventScroll:true});
+      };
+      dialog.querySelector("[data-close-assessment]").onclick=close;
+      dialog.addEventListener("cancel",e=>{e.preventDefault();close();});
+      window.addEventListener("tracker-session",close);
+      document.body.append(dialog);dialog.showModal();
+    }
+    $("resultBody").addEventListener("click",e=>{
+      const button=e.target.closest("[data-screener-info]");
+      if(button)openScreenerAssessment(button.dataset.screenerInfo);
+    });
     function updateScreenerSpark(){
       const spark=window.TrackerScreenerSpark;
       if(!sparkSnapshot||sparkSnapshot.metrics!==state.metrics)return;
@@ -11654,13 +11726,13 @@ if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
 <script src="./shared/watchlist-alerts.js"></script>
 <script src="./shared/watchlist-alerts-ui.js"></script>
 <link rel="stylesheet" href="./shared/ui-preview-nav.css?v=20261210">
-<link rel="stylesheet" href="./shared/tracker-compact.css?v=6">
+<link rel="stylesheet" href="./shared/tracker-compact.css?v=7">
 <link rel="stylesheet" href="./shared/tracker-compact-market.css?v=2">
 <link rel="stylesheet" href="./shared/tracker-compact-lab.css?v=2">
 <link rel="stylesheet" href="./shared/tracker-trading.css?v=1">
 <script src="./shared/tracker-trading-engine.js?v=1" defer></script>
 <script src="./shared/tracker-trading-ui.js?v=1" defer></script>
-<script src="./shared/tracker-compact.js?v=4" defer></script>
+<script src="./shared/tracker-compact.js?v=5" defer></script>
 <script src="./shared/tracker-screener-indicators.js?v=1" defer></script>
 <script src="./shared/tracker-screener-candles.js?v=1" defer></script>
 <script src="./shared/tracker-screener-spark.js?v=3" defer></script>

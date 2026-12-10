@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $=id=>document.getElementById(id);
-  const columnNames=['Mã','Sàn','Ngành','Ngày','Tình trạng dữ liệu','Giá','GTGD TB20','Xu hướng','Cách đỉnh 52 tuần','Hạng RS','RS 3 tháng','RS 6 tháng','Xu hướng RS','Nền giá','Vượt nền','Tín hiệu','Hạng','Điểm Tracker','Hợp thị trường','Điểm rủi ro','Rủi ro đến stop','Gợi ý','Lưu'];
+  const columnNames=['Mã','Sàn','Ngành','Ngày','Tình trạng dữ liệu','Giá','GTGD TB20','Xu hướng','Cách đỉnh 52 tuần','Hạng RS','RS 3 tháng','RS 6 tháng','Xu hướng RS','Nền giá','Vượt nền','Tín hiệu','Hạng','Điểm Tracker','Hợp thị trường','Điểm rủi ro','Rủi ro đến stop','Gợi ý','Thông tin đánh giá'];
   const defaults=new Set([0,5,6,15,16,20,22]),fixed=new Set([0,22]);
   const chartMedia=matchMedia('(min-width:1190px)');
   let chartSideBySide;

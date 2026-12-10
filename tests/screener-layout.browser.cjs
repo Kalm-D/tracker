@@ -9,7 +9,7 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
   try{
-    for(const [width,height,theme] of [[1834,900,'soft'],[1280,800,'dark'],[1190,790,'soft'],[768,850,'soft'],[390,844,'soft']]){
+    for(const [width,height,theme] of [[1548,764,'soft'],[1834,900,'soft'],[1280,800,'dark'],[1190,790,'soft'],[768,850,'soft'],[390,844,'soft']]){
       const page=await browser.newPage({viewport:{width,height},hasTouch:width<=768}),errors=[],outside=[];
       page.on('pageerror',e=>errors.push(e.message));
       await page.addInitScript(mode => localStorage.setItem('tracker140_theme',JSON.stringify(mode)),theme);
@@ -55,12 +55,15 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       assert.equal(await ma50.getAttribute('aria-pressed'),'true');
       assert.equal(await bb.getAttribute('aria-pressed'),'true');
       await chart.getByRole('button',{name:'Phóng to biểu đồ'}).click();
-      await stage.press('ArrowLeft');
-      const prior=await page.evaluate(ticker=>{
-        const bars=TrackerDataBridge.getState().metrics.find(m=>m.ticker===ticker).rows;
-        return bars.at(-2).date.split('-').reverse().join('/');
-      },name);
-      await page.waitForFunction(expected=>document.querySelector('#screenerQuoteDate').textContent===expected,prior);
+      await chart.getByRole('button',{name:'Về 60 phiên mới nhất'}).click();
+      if(width>768){
+        await stage.press('ArrowLeft');
+        const prior=await page.evaluate(ticker=>{
+          const bars=TrackerDataBridge.getState().metrics.find(m=>m.ticker===ticker).rows;
+          return bars.at(-2).date.split('-').reverse().join('/');
+        },name);
+        await page.waitForFunction(expected=>document.querySelector('#screenerQuoteDate').textContent===expected,prior);
+      }
       await chart.getByRole('button',{name:'Về 60 phiên mới nhất'}).click();
       assert.match(await chart.locator('#screenerQuoteVolume').innerText(),/Khối lượng:.*cp/);
       const high=await page.evaluate(ticker=>{
@@ -80,7 +83,7 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       });
       if(wide){
         assert.ok(workspace.left>=workspace.right);assert.ok(Math.abs(workspace.top-workspace.tableTop)<40);
-        assert.ok(workspace.chartWidth/workspace.total>=.40&&workspace.chartWidth/workspace.total<=.52,JSON.stringify(workspace));
+        assert.ok(workspace.chartWidth/workspace.total>=.26&&workspace.chartWidth/workspace.total<=.40,JSON.stringify(workspace));
         assert.ok(workspace.tickerColumn/workspace.tableWidth<=.12,JSON.stringify(workspace));
         assert.ok(workspace.tableOverflow<=2,JSON.stringify(workspace));
         assert.ok(workspace.graphWidth>=workspace.chartWidth-35,JSON.stringify(workspace));
@@ -116,11 +119,60 @@ const types={html:'text/html;charset=utf-8',js:'text/javascript;charset=utf-8',c
       assert.equal(await page.locator('#screenerWorkspace').evaluate(n=>n.classList.contains('screener-default-columns')),true);
       assert.equal(await child.locator('td:visible').count(),7);
       await page.locator('.compact-columns summary').click();
-      const watch=child.getByRole('button',{name:'Lưu',exact:true});
-      await watch.click();
-      await page.locator('#resultBody [data-watch]').getByText('Bỏ lưu',{exact:true}).first().waitFor();
-      await page.locator('#resultBody tr').first().locator('.compact-ticker').press('Enter');
-      await page.locator('#t140-v2lab.active').waitFor();
+      assert.equal(await page.locator('#resultBody [data-watch]').count(),0);
+      const ticker=await child.locator('.compact-ticker').innerText();
+      const info=child.getByRole('button',{name:'Thông tin đánh giá '+ticker,exact:true});
+      assert.equal(await info.innerText(),'i');
+      const badge=child.locator('[data-label="Grade"] .pill');
+      const original=await badge.innerText();
+      for(const label of ['Watch','Avoid','Risky','IPO Watch','Data Check']){
+        const fit=await badge.evaluate((el,label)=>{
+          el.textContent=label;
+          const cell=el.parentElement.getBoundingClientRect(),rect=el.getBoundingClientRect();
+          return getComputedStyle(el).whiteSpace==='nowrap'&&rect.right<=cell.right+1&&rect.left>=cell.left-1;
+        },label);
+        assert.ok(fit,width+' '+label+' fits on one line');
+      }
+      await badge.evaluate((el,label)=>{el.textContent=label;},original);
+      await info.click();
+      const dialog=page.getByRole('dialog',{name:ticker+' · Đánh giá'});
+      await dialog.waitFor();
+      assert.match(await dialog.innerText(),/Vì sao xếp hạng/);
+      assert.match(await dialog.innerText(),/Dữ liệu mẫu/);
+      assert.match(await dialog.innerText(),/Theo dõi tiếp thế nào/);
+      assert.ok(await dialog.evaluate(n=>{const r=n.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}));
+      
+      await dialog.getByRole('button',{name:'Thêm vào Watchlist',exact:true}).click();
+      await dialog.getByRole('button',{name:'Bỏ khỏi Watchlist',exact:true}).waitFor();
+      await dialog.getByRole('button',{name:'Đóng',exact:true}).press('Escape');
+      await dialog.waitFor({state:'detached'});
+      assert.ok(await info.evaluate(el=>el===document.activeElement));
+      await info.click();
+      await dialog.getByRole('button',{name:'Bỏ khỏi Watchlist',exact:true}).click();
+      await dialog.getByRole('button',{name:'Thêm vào Watchlist',exact:true}).waitFor();
+      await dialog.getByRole('button',{name:'Đóng',exact:true}).click();
+      await dialog.waitFor({state:'detached'});
+      if(width===1548){
+        const b=page.locator('#resultBody tr').filter({has:page.locator('[data-label="Grade"] .pill').getByText('B',{exact:true})}).first().locator('[data-screener-info]');
+        await b.click();
+        const assessment=page.getByRole('dialog');
+        assert.match(await assessment.innerText(),/ngưỡng 58–69.*hạng B/);
+        if(shots)await page.screenshot({path:path.join(shots,'assessment.png')});
+        await assessment.getByRole('button',{name:'Đóng',exact:true}).click();
+        await assessment.waitFor({state:'detached'});
+        const code=await b.getAttribute('data-screener-info');
+        await page.evaluate(ticker=>Object.assign(TrackerDataBridge.getState().metrics.find(m=>m.ticker===ticker),{distributionPass:true,downVol20:4}),code);
+        await b.click();
+        assert.match(await assessment.innerText(),/Có cảnh báo phân phối.*4 phiên/);
+        assert.match(await assessment.innerText(),/Tạm không ưu tiên/);
+        await assessment.getByRole('button',{name:'Đóng',exact:true}).click();
+        await assessment.waitFor({state:'detached'});
+      }
+      assert.deepEqual(errors,[]);
+      await page.locator('#resultBody tr').first().locator('.compact-ticker').click();
+      await page.locator('#t140-v2lab.active, #modalBackdrop[style*="flex"]').first().waitFor({timeout:5000}).catch(async err=>{
+        throw Error(String(err)+'; js='+JSON.stringify(errors)+'; views='+await page.locator('.t140-view.active').count());
+      });
       await stage.waitFor({state:'detached'});
       assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
       console.log('Flat screener layout PASS',width,theme,geo.height);

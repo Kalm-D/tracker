@@ -16,7 +16,7 @@ test('Artifact Pages không chứa tài nguyên Backtest, vẫn giữ Screener v
 });
 test('Screener hiển thị mã và giữ thao tác Chi tiết, Watchlist khi bỏ nút AI', () => {
  const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
- const source = html.slice(html.indexOf('function rowHtml(x)'), html.indexOf('function openDetail(ticker)'));
+ const source = html.slice(html.indexOf('function rowHtml(x, compact = false)'), html.indexOf('function openDetail(ticker)'));
  const format = value => String(value ?? '');
  const render = vm.runInNewContext('(' + source.trim() + ')', {
   escapeHtml: format, pill: format, fmtPrice: format, fmtNum: format, fmtPct: format,
@@ -27,6 +27,9 @@ test('Screener hiển thị mã và giữ thao tác Chi tiết, Watchlist khi b�
  assert.match(row, /<span class="ticker">FPT<\/span>/);
  assert.match(row, /data-detail="FPT"/);
  assert.match(row, /data-watch="FPT"/);
+ const compact = render({ ticker: 'FPT' }, true);
+ assert.match(compact, /data-screener-info="FPT">i<\/button>/);
+ assert.doesNotMatch(compact, /data-watch=/);
 });
 test('Đổi danh tính chấm dứt worker/poll và đóng DB Backtest; không xóa lịch sử',async()=>{
  const elements=new Map(),listeners=new Map(),closed=[],workers=[];const element=()=>({value:'',dataset:{},classList:{contains:()=>false},append(){},remove(){this.removed=true;},addEventListener(){}}),get=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};

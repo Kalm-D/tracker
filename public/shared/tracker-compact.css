@@ -171,7 +171,7 @@ html body:not(#_):not(#__) #compactScreenerPanel #tabs .screener-extra-label {di
 html body:not(#_):not(#__) #screenerChartMeta {font-size:.78rem!important;color:var(--text)!important;margin:0!important;opacity:.8;line-height:1.4;}
 @media(min-width:1190px){
  #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) {
-   grid-template-columns:minmax(510px,1.1fr) minmax(285px,1fr);
+   grid-template-columns:minmax(560px,1.7fr) minmax(285px,1fr);
  }
  #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) #resultTableWrap {grid-row:1;grid-column:1;}
  #screenerWorkspace:not(.screener-wide-columns):has(#screenerQuickChart:not([hidden])) #screenerQuickChart {grid-row:1;grid-column:2;position:sticky;top:calc(var(--header-height,64px) + 12px);}
@@ -225,9 +225,9 @@ html body:not(#_):not(#__) .screener-session-card h2 {
  html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=close] {width:14%;}
  html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=avgValue20B] {width:16%;}
  html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=setupSummary] {width:27%;}
- html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=trackerGrade] {width:9%;}
- html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=riskPct] {width:13%;}
- html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th:last-child {width:12%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=trackerGrade] {width:17%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th[data-sort=riskPct] {width:11%;}
+ html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap th:last-child {width:6%;}
  html body:not(#_):not(#__) #screenerWorkspace.screener-default-columns #resultTableWrap td .pill {overflow-wrap:anywhere;}
  #screenerWorkspace:not(.screener-wide-columns) #screenerQuickChart {padding-inline:12px;container-type:inline-size;}
  #screenerWorkspace:not(.screener-wide-columns) #screenerChartPlot svg {height:auto;max-height:290px;}
@@ -266,3 +266,36 @@ body.t140-soft-theme #screenerChartPlot [data-overlay=ma20] {--screener-indicato
 body.t140-soft-theme #screenerChartPlot [data-overlay=ma50] {--screener-indicator:#a95d08;}
 body.t140-soft-theme #screenerChartPlot [data-overlay=bb] {--screener-indicator:#8558b0;}
 html body:not(#_):not(#__) #screenerChartPlot .screener-candle-toolbar [data-overlay][aria-pressed=true] {border-inline-start:3px solid var(--screener-indicator)!important;}
+
+/* Keep grade badges readable, with the compact info button in the old save slot. */
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap td[data-label="Grade"] .pill {
+  display:inline-flex!important;white-space:nowrap!important;overflow-wrap:normal!important;
+  word-break:normal!important;max-width:none!important;
+}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap :is(.screener-info-heading,td.actions-cell) {text-align:center!important}
+html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap .screener-info-btn {
+  padding:0!important;min-width:26px!important;width:26px!important;min-height:26px!important;height:26px!important;
+  border-radius:6px!important;font-weight:750!important;line-height:1!important;
+}
+@media (max-width:768px) {
+  html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap .screener-info-btn {
+    width:36px!important;height:36px!important;
+  }
+}
+.screener-assessment {
+  box-sizing:border-box;width:min(530px,calc(100% - 24px));max-height:calc(100dvh - 32px);
+  overflow:auto;padding:16px;border:1px solid var(--line,var(--border,#67748b));border-radius:12px;
+  background:var(--surface,#182434);color:var(--text,#fff);
+}
+.screener-assessment::backdrop {background:rgba(10,16,29,.55);}
+.screener-assessment :is(header,footer) {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.screener-assessment h2 {font-size:1.15rem;margin:0;}
+.screener-assessment h3 {font-size:.95rem;margin:0 0 4px;}
+.screener-assessment p {margin:0 0 8px;line-height:1.4;}
+.screener-assessment-date {opacity:.75;font-size:.85rem;}
+.screener-assessment section {padding:9px 0;border-top:1px solid var(--line,var(--border,#67748b));}
+.screener-assessment dl {margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;}
+.screener-assessment dt {font-size:.8rem;opacity:.8;}
+.screener-assessment dd {margin:0;font-size:.9rem;font-weight:650;overflow-wrap:anywhere;}
+.screener-assessment ul {margin:0;padding-inline-start:1.2em;}
+.screener-assessment small {opacity:.75;}
