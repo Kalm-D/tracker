@@ -40,3 +40,9 @@ Dữ liệu phải là khớp lô chẵn, không phải thỏa thuận. Mỗi m�
 3. Kiểm tra kết quả đối chiếu của một vài phiên trước khi mở rộng. Nếu tài khoản chưa có quyền, lỗi chữ ký/đơn vị hoặc quá hạn mức, dừng lại; không thay bằng dữ liệu ước tính.
 
 Công cụ lấy một hồ sơ bước giá lô chẵn trên mỗi mã/phiên, tính tổng `giá khớp VND × số cổ phiếu tại từng mức giá` và kiểm tra tổng khối lượng mua/bán/chưa rõ bên chủ động. API tham chiếu: [DNSE Volume Profile](https://developers.dnse.com.vn/docs/dnse/get-volume-profile/). Công cụ chưa được thử bằng khóa thật và không có khả năng xác minh rằng tài khoản hiện tại đã được cấp quyền endpoint này.
+
+### Nhập Excel CafeF (không cần khóa)
+
+Mở **Lịch sử giá** trên CafeF, chọn đúng mã/sàn và khoảng ngày, bấm **Xuất Excel**. Trong Trading chọn **Bổ sung GTGD khớp lệnh**, chọn sàn ghi nhận cho tệp, xác nhận quyền sử dụng rồi chọn file `.xlsx` gốc. Không đổi đuôi hoặc nhập nhầm CSV lô chẵn. Tracker chỉ đọc cột **Khối lượng khớp lệnh** và **Giá trị khớp lệnh**, không cộng thỏa thuận, không tải file lên máy chủ và không thay nến.
+
+Tệp CafeF ghi GTGD làm tròn 0,01 tỷ và không xác định rõ phạm vi lô, nên bảng ghi **CafeF (làm tròn)**, không gắn nhãn G1. Khi so với ngưỡng GTGD TB20, Tracker trừ dự phòng 0,01 tỷ để không cho máy làm tròn quyết định một mã sát ngưỡng. Mỗi mã vẫn cần đủ 20 phiên đối chiếu giá/khối lượng với nến. Excel không xác nhận dư mua cuối phiên và không thay thế nguồn sổ lệnh. Đây là nhập thủ công, không phải kết nối tự động.

@@ -170,7 +170,9 @@
       const liq=range(r,20,t).map(b=>b.valueMatchedVnd);
       if(liq.some(v=>!finite(v)||v<=0)){diagnostics.missingTurnover++;continue;}
       const avgValue20B=average(liq)/1e9;
-      if(avgValue20B<min){diagnostics.lowTurnover++;continue;}
+      // CafeF reports to 0.01 tỷ; never pass a borderline row on rounding alone.
+      const evaluationValue20B=m.matchedTurnoverScope==='CAFEF'?avgValue20B-.01:avgValue20B;
+      if(evaluationValue20B+1e-9<min){diagnostics.lowTurnover++;continue;}
       const middle=[...liq].sort((a,b)=>a-b)[10];
       if(liq.some((v,i)=>{const b=r[t-19+i];return (b.high-b.low)/b.close<.002&&v>5*middle;})){diagnostics.suspiciousTurnover++;continue;}
       const book=Number.isSafeInteger(c.closeBuyVolume)&&c.closeBuyVolume>=0&&Number.isSafeInteger(c.closeSellVolume)&&c.closeSellVolume>=0;

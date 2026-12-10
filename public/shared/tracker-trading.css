@@ -118,3 +118,4 @@ html body:not(#_):not(#__) #tradingPanel .trading-table .trading-ticker {padding
 #tradingPanel .trading-matched input[type=file] {max-width:100%;margin:3px 8px 5px 0;}
 #tradingPanel .trading-matched-export {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-block:6px;}
 #tradingPanel .trading-matched-export input {max-width:10rem;}
+#tradingPanel .trading-matched label > select {margin-inline-start:5px;min-height:32px;max-width:100%;}

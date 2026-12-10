@@ -25,3 +25,17 @@ test('no mixing partial average, wrong market, price units, duplicates or missin
  const native=F.spring();
  A.equal(T.enrich([native],F.asOf,T.parse(csv(native))).metrics[0],native);
 });
+
+test('CafeF values keep separate scope, do not mix sources or promote on rounding',()=>{
+ const m=without(),round=T.CAFE_ROUNDING_VND,cash=T.parse(csv(m));
+ for(const row of cash.values())row.scope='CAFEF';
+ const r=T.enrich([m],F.asOf,cash);
+ A.equal(r.metrics[0].matchedTurnoverScope,'CAFEF');
+ const average=[...cash.values()].reduce((s,v)=>s+v.value,0)/20/1e9;
+ const day=new Date('2026-12-10T04:00:00Z');
+ A.equal(E.scan({...F.input(r.metrics),minValue20B:average-.005},day).plans.length,0);
+ A.ok(E.scan({...F.input(r.metrics),minValue20B:average-.01},day).plans.length);
+ cash.values().next().value.scope='G1';
+ A.equal(T.enrich([m],F.asOf,cash).complete,0);
+ A.equal(round,1e7);
+});
