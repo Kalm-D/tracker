@@ -1,0 +1,31 @@
+.ui-preview-lab-chart { margin-top: .85rem; min-width: 0; width: 100%; }
+#v2AdvCanvas[hidden] { display: none !important; }
+.ui-preview-chart-controls { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-bottom: .55rem; }
+.ui-preview-chart-controls button { border: 1px solid currentColor; border-radius: .45rem; color: inherit; background: transparent; padding: .4rem .58rem; font: inherit; cursor: pointer; min-height: 36px; }
+.ui-preview-chart-controls button[aria-pressed] { border-left: .25rem solid var(--line-color, currentColor); }
+.ui-preview-chart-controls button[aria-pressed="false"] { opacity: .65; }
+.ui-preview-chart-controls button:disabled { opacity: .48; cursor: default; }
+.ui-preview-chart-canvas:focus-visible, .ui-preview-chart-controls button:focus-visible, .ui-preview-chart-credit:focus-visible { outline: 2px solid #3693e0; outline-offset: 2px; }
+.ui-preview-chart-readout { display: block; font-size: .82rem; font-variant-numeric: tabular-nums; overflow-wrap: break-word; min-height: 2.25em; }
+.ui-preview-chart-canvas { width: 100%; height: 390px; overflow: hidden; border-radius: .4rem; }
+.ui-preview-chart-legend { margin-top: .38rem; font-size: .76rem; }
+.ui-preview-chart-credit { display: inline-block; color: inherit; text-decoration: underline; margin-top: .35rem; font-size: .76rem; }
+@media (max-width: 620px) {
+  .ui-preview-chart-canvas { height: 335px; }
+  .ui-preview-chart-controls button { min-height: 44px; }
+}
+/* Legacy Tracker paints every canvas; the library's top canvas must stay transparent. */
+body.tracker-app-v127:not(.t140-soft-theme) .ui-preview-chart-canvas canvas {
+  background:transparent!important;
+  border-color:transparent!important;
+}
+/* Lightweight Charts uses an internal table, not the application's quote table. */
+body:not(#_):not(#__) .ui-preview-chart-canvas table {
+  width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important;
+  border-collapse:collapse!important;border-spacing:0!important;margin:0!important;
+}
+body:not(#_):not(#__) .ui-preview-chart-canvas :is(tr,td) {
+  padding:0!important;min-width:0!important;border:0!important;background:transparent!important;
+}
+/* The left scale is disabled. Do not split unused width equally with the right scale. */
+body:not(#_):not(#__) .ui-preview-chart-canvas tr > td:first-child:not([colspan]) {width:0!important;}
