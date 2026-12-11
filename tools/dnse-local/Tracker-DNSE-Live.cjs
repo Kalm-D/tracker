@@ -6,6 +6,7 @@ const {spawn}=require('node:child_process');
 const Core=fs.existsSync(path.join(__dirname,'shared/tracker-market-live.js'))?require('./shared/tracker-market-live.js'):require('../../public/shared/tracker-market-live.js');
 const OFFICIAL_ORIGIN='https://kalm-d.github.io';
 const TARGET='wss://ws-openapi.dnse.com.vn/v1/stream?encoding=json';
+let streamNonce=0n;
 const ALLOWED=Object.freeze({FPT:'HOSE',MSR:'UPCOM',MBS:'HNX'});
 const MARKET={STO:'HOSE',STX:'HNX',UPX:'UPCOM'};
 const CHANNELS={'1':'1','5':'5','15':'15','60':'1H'};
@@ -13,23 +14,30 @@ const BASE={source:'DNSE · Cá nhân',priceUnit:'VND',volumeUnit:'shares'};
 const sec=v=>Number.isSafeInteger(v)?v:typeof v==='string'&&/^\d{10}$/.test(v)?Number(v):null;
 const qty=v=>Number.isSafeInteger(v)&&v>=0?v:null;
 const vnd=v=>typeof v==='number'&&v>0&&v<10000?Math.round(v*1000):null;
-function buildFeed({key,secret,now=Date.now,Socket=globalThis.WebSocket,log=console.log}){
- let ws=null,state='Đang chờ phiên giao dịch',retry=0,attempt=0,blocked=false,deadline=0,lastMessage=0,lastPing=0,nonce=0n,venueDay='';
+function buildFeed({key,secret,now=Date.now,Socket=globalThis.WebSocket,log=console.log,universe=ALLOWED,mode='pilot',index=false}){
+ let ws=null,state='Đang chờ phiên giao dịch',retry=0,attempt=0,blocked=false,deadline=0,lastMessage=0,lastPing=0,venueDay='';
  const quotes=new Map(),bars=new Map();
- const symbols=Object.keys(ALLOWED);
+ const symbols=Object.keys(universe);
  let current=()=>Core.day(now());
  function rollover(){
   const today=current();if(today!==venueDay){venueDay=today;quotes.clear();bars.clear();}
  }
  function accept(d){
-  const exchange=ALLOWED[d.symbol], t=sec(d.time)||sec(d.time?.Seconds);
+  const rawTime=typeof d.time==='string'&&/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,3})?$/.test(d.time)?Date.parse(d.time.replace(' ','T')+'+07:00'):NaN;
+  const t=sec(d.time)||sec(d.time?.Seconds)||(Number.isFinite(rawTime)?Math.floor(rawTime/1000):null);
+  if(index&&!d.symbol&&d.indexName==='VNINDEX'&&t&&t<=Math.floor(now()/1000)+10&&Core.day(t*1000)===current()&&
+   typeof d.valueIndexes==='number'&&d.valueIndexes>0&&qty(d.totalVolumeTraded)!=null&&(!quotes.has('VNINDEX')||t>=quotes.get('VNINDEX').time)){
+   quotes.set('VNINDEX',{symbol:'VNINDEX',exchange:'INDEX',time:t,price:d.valueIndexes,volume:d.totalVolumeTraded,ns:0});return;
+  }
+  const exchange=universe[d.symbol];
   if(!exchange||!t||t>Math.floor(now()/1000)+10||Core.day(t*1000)!==current())return;
   if(d.boardId==='G1'&&MARKET[d.marketId]===exchange&&d.matchPrice!=null){
-   const price=vnd(d.matchPrice),volume=qty(d.totalVolumeTraded), ns=Number(d.time?.Nanos)||0;
+   const price=vnd(d.matchPrice),volume=qty(d.totalVolumeTraded), ns=Number(d.time?.Nanos)||(Number.isFinite(rawTime)?rawTime%1000*1000000:0);
    const prior=quotes.get(d.symbol);
    if(price==null||volume==null||prior&&(t<prior.time||t===prior.time&&ns<prior.ns||volume<prior.volume))return;
    quotes.set(d.symbol,{symbol:d.symbol,exchange,time:t,price,volume,ns});return;
   }
+  if(mode==='wide')return;
   const frame=Object.keys(CHANNELS).find(k=>CHANNELS[k]===String(d.resolution));
   if(d.type!=='STOCK'||!frame)return;
   const vals=[d.open,d.high,d.low,d.close].map(vnd),[open,high,low,close]=vals;
@@ -51,7 +59,7 @@ function buildFeed({key,secret,now=Date.now,Socket=globalThis.WebSocket,log=cons
  }
  function tick(){
   rollover();if(blocked)return;
-  if(!symbols.some(s=>Core.session(new Date(now()),ALLOWED[s]).open)){
+  if(!Object.values(universe).some(e=>Core.session(new Date(now()),e).open)){
    if(ws)disconnect();label('Ngoài giờ hoặc ngày chưa xác minh lịch');return;
   }
   if(ws){
@@ -72,13 +80,16 @@ function buildFeed({key,secret,now=Date.now,Socket=globalThis.WebSocket,log=cons
    if(d.action==='welcome'&&phase==='welcome'){
     phase='auth';
     const timestamp=Math.floor(now()/1000), micros=BigInt(now())*1000n+process.hrtime.bigint()/1000n%1000n;
-    nonce=micros>nonce?micros:nonce+1n;
+    streamNonce=micros>streamNonce?micros:streamNonce+1n; const nonce=streamNonce;
     const signature=createHmac('sha256',secret).update(key+':'+timestamp+':'+nonce).digest('hex');
     return send({action:'auth',api_key:key,timestamp,nonce:String(nonce),signature});
    }
    if(d.action==='auth_success'&&phase==='auth'){
     phase='subscribe';
-    return send({action:'subscribe',channels:[{name:'tick.G1.json',symbols},...Object.values(CHANNELS).map(f=>({name:'ohlc.'+f+'.json',symbols}))]});
+    const channels=[{name:'tick.G1.json',symbols}];
+    if(mode==='pilot')channels.push(...Object.values(CHANNELS).map(f=>({name:'ohlc.'+f+'.json',symbols})));
+    if(index)channels.push({name:'market_index.VNINDEX.json',symbols:[]});
+    return send({action:'subscribe',channels});
    }
    if(d.action==='subscribed'&&phase==='subscribe'){phase='open';deadline=0;attempt=0;lastPing=now();label('Đã đăng ký · chờ lệnh khớp/nến');return;}
    if(d.action==='ping')return send({action:'pong',...(typeof d.timestamp==='number'?{timestamp:d.timestamp}:{})});
@@ -92,12 +103,12 @@ function buildFeed({key,secret,now=Date.now,Socket=globalThis.WebSocket,log=cons
   });
   for(const event of ['close','error'])sock.addEventListener(event,()=>{if(ws===sock){disconnect();label('Mất kết nối DNSE, sẽ tự thử lại');}});
  }
- const readQuotes=keys=>{rollover();return {...BASE,quotes:[...quotes.values()].filter(q=>keys.has(q.exchange+':'+q.symbol)).map(({ns,...r})=>r)};};
+ const readQuotes=keys=>{rollover();return {...BASE,quotes:[...quotes.values()].filter(q=>!keys||keys.has(q.exchange+':'+q.symbol)).map(({ns,...r})=>r)};};
  function readBars(symbol,exchange,resolution,from,to){
   rollover();const rows=[...(bars.get(symbol+':'+resolution)?.values()||[])].filter(x=>x.time>=from&&x.time<=to).sort((a,b)=>a.time-b.time).map(({updated,...r})=>r);
   return {...BASE,symbol,exchange,resolution,bars:rows};
  }
- return {tick,readQuotes,readBars,status:()=>state,stop:()=>disconnect({stop:true}),acceptForTest:accept};
+ return {tick,readQuotes,readBars,status:()=>state,stop:()=>disconnect({stop:true}),acceptForTest:d=>{rollover();accept(d);}};
 }
 function localApp(feed, token){
  const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2'};
@@ -108,7 +119,7 @@ function localApp(feed, token){
   const json=(status,o)=>{res.writeHead(status,{'Content-Type':types['.json']});res.end(JSON.stringify(o));};
   if(!origin||req.headers.host!==new URL(origin).host||typeof req.url!=='string'||!req.url.startsWith('/')||req.url.startsWith('//'))return json(403,{error:'LOCAL_ONLY'});
   let url;try{url=new URL(req.url,origin);}catch{return json(400,{error:'URL'});}
-  const official=/^\/official\/v1\/(status|quotes|bars)$/.test(url.pathname);
+  const official=/^\/official\/v1\/(status|quotes|bars|universe|book)$/.test(url.pathname);
   if(official){
    if(req.headers.origin!==OFFICIAL_ORIGIN)return json(403,{error:'LOCAL_ONLY'});
    res.setHeader('Access-Control-Allow-Origin',OFFICIAL_ORIGIN);
@@ -132,14 +143,18 @@ function localApp(feed, token){
     return res.end('window.TRACKER_DNSE_LOCAL=true; window.TRACKER_DNSE_LOCAL_TOKEN='+JSON.stringify(token)+'; window.TRACKER_QUANT_ENABLED=true;');
    }
    if(req.headers['x-tracker-local']!==token)return json(403,{error:'LOCAL_ONLY'});
-   if(url.pathname==='/v1/status'&&!p.size)return json(200,{status:feed.status()});
+   if(url.pathname==='/v1/status'&&!p.size)return json(200,{status:feed.status(),...(feed.wide?{protocol:'tracker-dnse-wide/1'}:{})});
+   if(url.pathname==='/v1/universe'&&!p.size&&feed.wide)return json(200,feed.directory());
+   if(url.pathname==='/v1/book'&&!p.size&&feed.wide)return json(200,feed.snapshot());
    if(url.pathname==='/v1/quotes'&&p.size===1&&p.has('symbols')){
     const keys=p.get('symbols').split(',');
     if(keys.length<=50&&keys.every(k=>/^(HOSE|HNX|UPCOM|INDEX):[A-Z0-9]{3,7}$/.test(k)))return json(200,feed.readQuotes(new Set(keys)));
    }
    if(url.pathname==='/v1/bars'&&p.size===5){
     const s=p.get('symbol'),e=p.get('exchange'),r=p.get('resolution'),from=sec(p.get('from')),to=sec(p.get('to'));
-    if(ALLOWED[s]===e&&Object.hasOwn(CHANNELS,r)&&from&&to&&from<=to&&to-from<=31*86400)return json(200,feed.readBars(s,e,r,from,to));
+    if(Core.id(e,s)&&Object.hasOwn(CHANNELS,r)&&from&&to&&from<=to&&to-from<=31*86400){
+     return Promise.resolve(feed.readBars(s,e,r,from,to)).then(rows=>json(200,rows),()=>json(503,{error:'BARS_UNAVAILABLE'}));
+    }
     if(Core.id(e,s)&&Core.RESOLUTIONS.has(r)&&from&&to)return json(200,{...BASE,symbol:s,exchange:e,resolution:r,bars:[]});
    }
    return json(400,{error:'UNSUPPORTED_QUERY'});
@@ -154,14 +169,14 @@ function localApp(feed, token){
 }
 async function main(){
  if(!process.stdin.isTTY||!process.stdout.isTTY||!globalThis.WebSocket){console.error('Mo truc tiep trong PowerShell voi Node.js 22 tro len.');process.exitCode=1;return;}
- console.log('Tracker DNSE - FPT, MSR, MBS. Doc gia/nen. Khong dat lenh, khong gui khoa len web.');
+ console.log('Tracker DNSE - HOSE, HNX, UPCOM. Doc gia/nen. Khong dat lenh, khong gui khoa len web.');
  const silent=new Writable({write(_b,_enc,cb){cb();}});
  const rl=createInterface({input:process.stdin,output:silent,terminal:true,historySize:0});
  rl.on('SIGINT',()=>process.exit(130));
  async function ask(name){process.stdout.write(name+' (an ky tu): ');const v=(await rl.question('')).trim();process.stdout.write('\n');return v;}
  const key=await ask('DNSE API Key'),secret=await ask('DNSE API Secret');rl.close();
  if(!key||!secret||key.length>512||secret.length>512){console.error('Thieu ma hoac ma khong hop le.');process.exitCode=1;return;}
- const feed=buildFeed({key,secret}),server=localApp(feed,randomBytes(32).toString('hex'));
+ const feed=require('./market-wide.cjs').create({key,secret,buildFeed,Core,BASE,MARKET}),server=localApp(feed,randomBytes(32).toString('hex'));
  server.on('error',()=>{console.error('Khong mo duoc Tracker noi bo. Dong ban dang chay va thu lai.');process.exit(1);});
  server.listen(18751,'127.0.0.1',()=>{
   const url='http://127.0.0.1:18751/';

@@ -1,23 +1,12 @@
-TRACKER DNSE – BẢN CÁ NHÂN TRÊN WINDOWS
-1. Giải nén toàn bộ ZIP. Bấm đúp Mo-Tracker-DNSE.cmd.
-2. Dán API Key rồi API Secret vào cửa sổ lệnh, Enter sau mỗi mã. Mã không hiện trên màn hình.
-3. Trình duyệt sẽ mở http://127.0.0.1:18751/. Nếu chưa tự mở, gõ địa chỉ đó vào trình duyệt.
-4. Giữ cửa sổ lệnh mở. Trong phiên, chờ lệnh khớp đầu tiên và một lượt làm mới (25 giây).
-   Bấm FPT, MSR hoặc MBS để xem nến. MBS chưa xác minh có dữ liệu.
-   Nếu thấy "Đã đăng ký" nhưng chưa có giá, có thể chưa có bản tin mới cho mã đó.
-5. Ctrl+C trong cửa sổ lệnh để dừng. Không gửi API Key, API Secret hoặc OTP cho ai.
-Không Cloudflare, không Render, không cài thêm gói. Node.js 22 trở lên.
-Không lưu khóa, không gửi dữ liệu cho website bên ngoài, không đặt lệnh.
-Chỉ nhận giá lô chẵn G1 và nến DNSE: 1m, 5m, 15m, 1H khi DNSE có bản tin.
-Không tự tải nến lịch sử, không thay nguồn CSV/EOD, không phát tín hiệu từ nến đang chạy.
-Khung 1D dùng CSV lịch sử nếu bạn nhập. Lưu trữ trong trình duyệt tách biệt web chính thức.
-Bản giới hạn thử trước 3 mã; không tự mở rộng và không chạy khi bạn tắt cửa sổ.
-DNSE: https://developers.dnse.com.vn/docs/guide/market-data/connect/
-
-MỞ TRÊN WEB TRACKER CHÍNH THỨC (Chrome cập nhật)
-- Tắt cửa sổ bản DNSE cũ trước khi chạy bản mới (cùng cổng 18751).
-- Mở bản mới, nhập khóa như cũ. Ở trang 127.0.0.1, bấm “Mở Tracker chính thức”.
-- Trong tab chính thức vừa mở, bấm “Kết nối DNSE”. Chọn “Cho phép” nếu Chrome hỏi quyền kết nối cục bộ.
-- Chỉ phiên tab này kết nối. Nếu tải lại mà mất ghép nối, mở lại tab từ nút trên trang 127.0.0.1.
-- Các mã thử: FPT, MSR, MBS. Giữ cửa sổ chương trình mở; máy tắt thì không có giá live.
-- Không dán khóa vào trình duyệt. Trang chính thức chỉ lấy giá từ máy của bạn, không qua máy chủ công khai.
+TRACKER DNSE – BẢNG GIÁ HOSE, HNX VÀ UPCoM TRÊN WINDOWS
+1. Thoát cửa sổ lệnh DNSE cũ. Giải nén ZIP mới rồi bấm đúp Mo-Tracker-DNSE.cmd.
+2. Nhập API Key và API Secret vào cửa sổ lệnh, Enter sau mỗi mã. Ký tự không hiện.
+3. Bản cục bộ mở ở http://127.0.0.1:18751. Bấm “Mở Tracker chính thức”.
+4. Bấm “Kết nối DNSE”. Chọn “Cho phép” nếu Chrome hỏi quyền kết nối cục bộ.
+5. Mở Thị trường → Bảng giá DNSE để xem toàn bộ danh mục và tìm mã.
+   Trong phiên, giá/khối lượng hiển thị theo nguồn DNSE chính thức.
+   Dòng x/y là số mã có giá khớp trong ngày / số mã trong danh mục.
+   Mã chưa khớp ghi “Chưa có giá khớp”, không gán giá giả hoặc giá hôm qua thành live.
+6. Giữ cửa sổ lệnh mở. Sau khi tắt hẳn hoặc đóng tab, ghép nối lại từ trang 127.0.0.1.
+Không đặt lệnh, không gửi thông tin khóa hoặc dữ liệu DNSE lên web/server.
+Dữ liệu lọc, công thức và mức giao dịch tiếp tục dựa trên dữ liệu lịch sử đã xác minh.

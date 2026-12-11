@@ -1,7 +1,7 @@
 (function(){
  'use strict';
  if(window.TRACKER_DNSE_LOCAL!==true||location.hostname!=='127.0.0.1')return;
- const Core=window.TrackerMarketLiveCore, pairs={FPT:'HOSE',MSR:'UPCOM',MBS:'HNX'};
+ const Core=window.TrackerMarketLiveCore, pairs={};
  const nf=new Intl.NumberFormat('vi-VN'), snapshots=new Map();
  const host=document.createElement('section');
  host.className='tracker-dnse-local';host.setAttribute('aria-label','Giá DNSE trong phiên');
@@ -26,7 +26,7 @@
   button.onclick=()=>{if(!window.TrackerMarketDataService.open({symbol,exchange,opener:button}))status.textContent='Tắt chế độ demo để xem biểu đồ DNSE.';};
   q.textContent='Chưa có giá khớp';card.append(button,q);cells.set(symbol,q);grid.append(card);
  }
- const footer=document.createElement('small');footer.textContent='Chỉ trên máy này. Nguồn khớp lệnh lô chẵn G1; biểu đồ bắt đầu từ lúc kết nối. Nhập CSV để dùng bộ lọc cuối ngày.';host.append(footer);
+ const footer=document.createElement('small');footer.textContent='Giữ cửa sổ lệnh mở, rồi bấm Mở Tracker chính thức để xem Bảng giá toàn thị trường. Khóa chỉ nằm trên máy này.';host.append(footer);
  document.body.prepend(host);
  const keys=new Set(Object.entries(pairs).map(([s,e])=>e+':'+s));
  const read=(u,o)=>fetch(u,{...o,headers:{...o.headers,'X-Tracker-Local':window.TRACKER_DNSE_LOCAL_TOKEN}});
@@ -40,11 +40,11 @@
   const opts={signal:ctl.signal,timeout:3000},since=new Date(),today=Core.day(since),inSession=[...keys].some(k=>Core.session(since,k.split(':')[0]).open);
   try{
    if(inSession){
-    const payload=await Core.requestJSON(read,Core.route(location.origin,'quotes',{symbols:[...keys].join(',')}),opts);
-    for(const q of Core.parseQuotes(payload,keys))snapshots.set(q.symbol,q);
+    const payload=await Core.requestJSON(read,Core.route(location.origin,'book',{}),opts);
+    if(payload.schema==='tracker-dnse-book/1')status.textContent='DNSE: '+payload.quotes.filter(q=>q.exchange!=='INDEX').length+'/'+payload.expected+' mã có giá trong phiên · '+payload.active+'/'+payload.streams+' luồng';
    }
    const out=await Core.requestJSON(read,Core.route(location.origin,'status',{}),opts);
-   status.textContent=out.status+(inSession?' · tự cập nhật':'');
+   if(!inSession||!status.textContent.startsWith('DNSE:')||!out.protocol)status.textContent=out.status+(inSession?' · tự cập nhật':'');
   }catch{if(!ctl.signal.aborted)status.textContent='Mất kết nối cục bộ; đang giữ giá hợp lệ gần nhất.';}
   finally{busy=false;}
   for(const [symbol,node] of cells){

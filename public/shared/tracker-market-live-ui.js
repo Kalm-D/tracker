@@ -13,10 +13,11 @@
   function node(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;}
   let prefs=getPrefs(),quoteRequest=null,snapshotRequest=null,quoteError='',snapshotError='';
   const cooldown=new Map();
-  let chart,dialog,chartPair,chartOpener,latestSource,latestTransport,latestTime,loadedCount=0,paintFrame=0,contextVersion=0,cycle=null,lastPoll=0,lastSnapshot=0;
+  let chart,dialog,chartPair,chartOpener,latestSource,latestTransport,latestTime,loadedCount=0,paintFrame=0,contextVersion=0,cycle=null,lastPoll=0,lastSnapshot=0,lastChartPoll=0;
   const currentlyVisible=()=>document.visibilityState==='visible';
   const isDemo=()=>state()?.dataMeta?.isDemo===true;
   const local=()=>window.TrackerLocalCompanion?.ready()===true;
+  const wide=()=>local()&&window.TrackerLocalCompanion.wide?.()===true;
   let localAuto;
   const autoEnabled=()=>local()&&localAuto!==undefined?localAuto:prefs.enabled;
   const providerReady=()=>Boolean(local()||prefs.origin||window.TrackerDNSELiveFetch)&&!isDemo();
@@ -51,7 +52,7 @@
   const allowSnapshot=()=>window.TRACKER_ALLOW_LICENSED_SNAPSHOT===true&&window.TRACKER_PRIVATE_MARKET_WEB!==true;
   const active=(exchange)=>core.eligible({visible:currentlyVisible(),enabled:autoEnabled(),connected:providerReady(),now:new Date(),exchange});
   function pair(ex,code){const exchange=core.exchangeFor(code,ex);return core.id(exchange,code)?{symbol:code,exchange}:null;}
-  function refFor(code){const s=state();return s?.metrics?.find?.(x=>x.ticker===code)?.exchange||s?.fullSeries?.get(code)?.at(-1)?.exchange;}
+  function refFor(code){const s=state();return (wide()?window.TrackerLocalCompanion.exchange(code):null)||s?.metrics?.find?.(x=>x.ticker===code)?.exchange||s?.fullSeries?.get(code)?.at(-1)?.exchange;}
   function visibleTargets(){
     const targets=new Map();
     const add=(ex,symbol)=>{const p=pair(ex,symbol);if(p)targets.set(core.id(p.exchange,p.symbol),p);};
@@ -97,11 +98,18 @@
     const n=$('trackerLiveStatus'), st=statusText();
     if(n&&n.textContent!==st)n.textContent=st;
     for(const t of document.querySelectorAll('[data-live-symbol][data-live-exchange]')){
-      const key=core.id(t.dataset.liveExchange,t.dataset.liveSymbol), q=providerReady()&&quoteCache.get(key), now=Date.now();
+      const key=core.id((wide()?window.TrackerLocalCompanion.exchange(t.dataset.liveSymbol):null)||t.dataset.liveExchange||refFor(t.dataset.liveSymbol),t.dataset.liveSymbol), q=providerReady()&&quoteCache.get(key), now=Date.now();
       const good=q&&core.day(q.time*1000)===core.day(now);
       const label=good?(q.exchange==='INDEX'?num.format(q.price)+' điểm':num.format(q.price)+' đ')+
         (q.changePct!=null?' · '+(q.changePct>0?'+':'')+num.format(q.changePct)+'%':'')+' · KL '+num.format(q.volume)+
         ' · '+core.hour(q.time*1000)+(now-q.time*1000>120000?' · trễ':' · trong phiên'):'';
+      const priceCell=wide()&&t.parentElement?.matches('[data-label="Giá"],.wa-stock-price');
+      const maybeBase=t.parentElement?.querySelector(':scope > .tracker-eod-display');
+      if(priceCell&&good&&q.transport==='DNSE trên máy'&&!maybeBase&&t.previousSibling?.nodeType===Node.TEXT_NODE){
+        const base=node('span','tracker-eod-display',t.previousSibling.textContent);
+        t.previousSibling.replaceWith(base);
+      }
+      if(t.parentElement?.querySelector(':scope > .tracker-eod-display'))t.parentElement.querySelector(':scope > .tracker-eod-display').hidden=Boolean(priceCell&&good&&q.transport==='DNSE trên máy');
       if(t.textContent!==label)t.textContent=label;
       t.hidden=!label;
       if(good)t.title=q.transport+' · '+q.source+' (giờ Việt Nam, tách khỏi tín hiệu cuối phiên)'+(q.reference!=null?' · Tham chiếu '+num.format(q.reference):' · Chưa xác minh tham chiếu');
@@ -126,12 +134,14 @@
       const today=core.day(Date.now()),paused=window.TrackerDataQuality?.transferPause?.(today,x.symbol,state()?.dataMeta,last);
       return !paused&&(manual||active(x.exchange));
     }).slice(0,50).map(([k])=>k);
-    if(!keys.length)return false;
+    if(!keys.length&&!wide())return false;
     const ac=new AbortController(), current=contextVersion;
     const task={ac};quoteRequest=task;
     task.promise=(async()=>{
       try{
-        const {value:rows,transport}=await readMarket('quotes',{symbols:keys.join(',')},ac.signal,data=>core.parseQuotes(data,new Set(keys)));
+        const {value:rows,transport}=wide()
+          ?{value:await window.TrackerLocalCompanion.all(ac.signal),transport:'DNSE trên máy'}
+          :await readMarket('quotes',{symbols:keys.join(',')},ac.signal,data=>core.parseQuotes(data,new Set(keys)));
         rows.forEach(q=>q.transport=transport);
         if(current!==contextVersion||ac.signal.aborted)return false;
         if(!rows.length){quoteError='Nguồn chưa trả giá trong phiên; giữ dữ liệu trước.';return false;}
@@ -142,7 +152,7 @@
         let latest=rows[0];for(const r of rows)if(r.time>latest.time)latest=r;
         if(!latestTime||latest.time*1000>=latestTime){latestSource=latest.source;latestTransport=transport;latestTime=latest.time*1000;}
         for(const [k,q] of quoteCache)if(core.day(q.time*1000)!==core.day(Date.now()))quoteCache.delete(k);
-        while(quoteCache.size>500)quoteCache.delete(quoteCache.keys().next().value);
+        while(quoteCache.size>(wide()?4001:500))quoteCache.delete(quoteCache.keys().next().value);
         loadedCount=rows.length;quoteError='';return true;
       }catch(e){
         if(current!==contextVersion||e.name==='AbortError')return false;
@@ -210,7 +220,7 @@
     chartOpener=null;
   }
   function open({symbol,exchange,dailyBars,levels,opener}){
-    const p=pair(exchange||refFor(symbol),symbol);
+    const p=pair((wide()?window.TrackerLocalCompanion.exchange(symbol):null)||exchange||refFor(symbol),symbol);
     if(!p||!window.TrackerLiveChart||isDemo())return false;
     if(!dialog){
       dialog=node('dialog','tracker-live-dialog');dialog.id='trackerLiveChartDialog';dialog.setAttribute('aria-labelledby','trackerLiveChartTitle');
@@ -227,14 +237,16 @@
   }
   function reset(){
     contextVersion++;quoteRequest?.ac.abort();snapshotRequest?.ac.abort();
-    quoteRequest=null;snapshotRequest=null;quoteCache.clear();barCache.clear();cooldown.clear();lastPoll=0;lastSnapshot=0;
+    quoteRequest=null;snapshotRequest=null;quoteCache.clear();barCache.clear();cooldown.clear();lastPoll=0;lastSnapshot=0;lastChartPoll=0;
     quoteError='';snapshotError='';latestTime=null;latestSource=null;latestTransport=null;loadedCount=0;
     if(dialog?.open)dialog.close();repaint();
   }
   async function tick(){
-    if(cycle||!currentlyVisible()||!autoEnabled()||!providerReady()||!core.session().open||Date.now()-lastPoll<24000)return;
+    if(cycle||!currentlyVisible()||!autoEnabled()||!providerReady()||!core.session().open||Date.now()-lastPoll<(wide()?4500:24000))return;
     lastPoll=Date.now();
-    cycle=Promise.allSettled([refreshQuotes(),chartPair&&active(chartPair.exchange)&&chart?.getResolution?.()!=='D'?chart?.refresh?.():null]);
+    const refreshChart=chartPair&&active(chartPair.exchange)&&chart?.getResolution?.()!=='D'&&Date.now()-lastChartPoll>=24000;
+    if(refreshChart)lastChartPoll=Date.now();
+    cycle=Promise.allSettled([refreshQuotes(),refreshChart?chart?.refresh?.():null]);
     try{await cycle;}finally{cycle=null;repaint();}
   }
   async function manual(){
@@ -276,7 +288,7 @@
   function setup(){
     ensureTop();settings($('t140-settings'));repaint();
     if(allowSnapshot())void refreshSnapshot();
-    setInterval(()=>{repaint();void tick();if(prefs.enabled&&allowSnapshot()&&Date.now()-lastSnapshot>=300000)void refreshSnapshot();},25000);
+    setInterval(()=>{repaint();void tick();if(prefs.enabled&&allowSnapshot()&&Date.now()-lastSnapshot>=300000)void refreshSnapshot();},5000);
     window.addEventListener('tracker-data-status',()=>{
       if(isDemo()&&(quoteCache.size||quoteRequest||dialog?.open))reset();repaint();
     });

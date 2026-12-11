@@ -14,3 +14,9 @@
 .tracker-local-companion-actions,.tracker-local-companion-grid>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .tracker-local-companion-actions>span,.tracker-local-companion-grid>div{font-size:.82rem}
 .tracker-local-companion-grid:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px;margin-top:8px}
+
+.tracker-wide-market{margin:10px 0;padding:12px;overflow-x:auto}
+.tracker-wide-market h2{margin-top:0}
+.tracker-wide-book{width:100%;margin-top:8px;text-align:left}
+.tracker-wide-book :is(td,th){padding:5px 8px;white-space:nowrap;border-bottom:1px solid var(--bd,#7581aa44)}
+.tracker-eod-display[hidden],.tracker-wide-market[hidden]{display:none!important}
