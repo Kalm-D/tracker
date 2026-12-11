@@ -16,10 +16,14 @@
   let chart,dialog,chartPair,chartOpener,latestSource,latestTransport,latestTime,loadedCount=0,paintFrame=0,contextVersion=0,cycle=null,lastPoll=0,lastSnapshot=0;
   const currentlyVisible=()=>document.visibilityState==='visible';
   const isDemo=()=>state()?.dataMeta?.isDemo===true;
-  const providerReady=()=>Boolean(prefs.origin||window.TrackerDNSELiveFetch)&&!isDemo();
+  const local=()=>window.TrackerLocalCompanion?.ready()===true;
+  let localAuto;
+  const autoEnabled=()=>local()&&localAuto!==undefined?localAuto:prefs.enabled;
+  const providerReady=()=>Boolean(local()||prefs.origin||window.TrackerDNSELiveFetch)&&!isDemo();
   const proxyReady=()=>Boolean(prefs.origin)&&!isDemo();
   async function readMarket(kind,fields,signal,parser){
     const routes=[];
+    if(local()&&!isDemo())routes.push({name:'DNSE trên máy',url:'local',opts:{},read:(_url,settings)=>window.TrackerLocalCompanion.read(kind,fields,settings)});
     if(proxyReady())routes.push({name:'Live Proxy',url:core.route(prefs.origin,kind,fields),opts:{credentials:'include'},read:fetch.bind(window)});
     if(window.TrackerAlertAccountId&&typeof window.TrackerDNSELiveFetch==='function'&&!isDemo()){
       const dnse=window.TrackerDNSELiveFetch;
@@ -45,13 +49,14 @@
     throw error||Error('Chưa có nguồn giá trong phiên được cấp quyền.');
   }
   const allowSnapshot=()=>window.TRACKER_ALLOW_LICENSED_SNAPSHOT===true&&window.TRACKER_PRIVATE_MARKET_WEB!==true;
-  const active=(exchange)=>core.eligible({visible:currentlyVisible(),enabled:prefs.enabled,connected:providerReady(),now:new Date(),exchange});
+  const active=(exchange)=>core.eligible({visible:currentlyVisible(),enabled:autoEnabled(),connected:providerReady(),now:new Date(),exchange});
   function pair(ex,code){const exchange=core.exchangeFor(code,ex);return core.id(exchange,code)?{symbol:code,exchange}:null;}
   function refFor(code){const s=state();return s?.metrics?.find?.(x=>x.ticker===code)?.exchange||s?.fullSeries?.get(code)?.at(-1)?.exchange;}
   function visibleTargets(){
     const targets=new Map();
     const add=(ex,symbol)=>{const p=pair(ex,symbol);if(p)targets.set(core.id(p.exchange,p.symbol),p);};
     if(chartPair)add(chartPair.exchange,chartPair.symbol);
+    if(local())for(const [s,e] of Object.entries(window.TrackerLocalCompanion.pilot))add(e,s);
     add('INDEX','VNINDEX');
     for(const t of document.querySelectorAll('[data-live-symbol][data-live-exchange]')){
       if(t.parentElement?.getClientRects().length&&!t.closest('[inert]'))add(t.dataset.liveExchange,t.dataset.liveSymbol);
@@ -76,7 +81,7 @@
     if(m?.asOf)parts.push('Phiên nền '+m.asOf);
     if(fresh&&loadedCount)parts.push(loadedCount+' mã trả giá');
     if(fresh&&baseline!=='Thiếu dữ liệu')parts.push('Nền: '+baseline);
-    if(providerReady()&&!prefs.enabled)parts.push('Tự cập nhật tắt');
+    if(providerReady()&&!autoEnabled())parts.push('Tự cập nhật tắt');
     if(quoteError)parts.push(quoteError);
     if(snapshotError&&baseline==='Thiếu dữ liệu')parts.push(snapshotError);
     return parts.join(' · ');
@@ -101,6 +106,10 @@
       t.hidden=!label;
       if(good)t.title=q.transport+' · '+q.source+' (giờ Việt Nam, tách khỏi tín hiệu cuối phiên)'+(q.reference!=null?' · Tham chiếu '+num.format(q.reference):' · Chưa xác minh tham chiếu');
       else t.removeAttribute('title');
+    }
+    if(local()){
+      const own=new Map([...quoteCache].filter(([,q])=>q.transport==='DNSE trên máy'&&core.day(q.time*1000)===core.day(Date.now())));
+      window.TrackerLocalCompanion.paint(own,isDemo()?'Đang dùng demo; tạm ngừng DNSE.':!autoEnabled()?'Tự cập nhật đã tắt.':quoteError||(!core.session().open?'Ngoài giờ giao dịch.':own.size?'Giá khớp lô chẵn G1 · cập nhật trong phiên':'Đã kết nối · chờ giá khớp mới.'));
     }
     for(const t of document.querySelectorAll('[data-live-settings-status]')){
       const message=quoteError||snapshotError||(proxyReady()?'Đã lưu Proxy. Giá chỉ đổi khi nguồn trả dữ liệu hợp lệ.':providerReady()?'DNSE trong phiên đã được cấp quyền cho Owner.':'Chưa cấu hình Proxy; DNSE hiện chỉ cung cấp dữ liệu cuối ngày nếu đã đăng nhập.');
@@ -213,7 +222,7 @@
     header.append(title,close);const host=node('div');
     dialog.replaceChildren(header,host);if(!dialog.open)dialog.showModal();
     const s=state(), rows=dailyBars||s?.fullSeries?.get(symbol)||s?.series?.get(symbol)||[];
-    chart=window.TrackerLiveChart.mount(host,{...p,dailyBars:rows,dailySource:s?.lastDataSource,levels,loadBars:providerReady()?loadBars:undefined});
+    chart=window.TrackerLiveChart.mount(host,{...p,dailyBars:rows,dailySource:s?.lastDataSource,levels,localOnly:local(),initialResolution:local()?'1':'D',loadBars:providerReady()?loadBars:undefined});
     close.focus();return true;
   }
   function reset(){
@@ -223,7 +232,7 @@
     if(dialog?.open)dialog.close();repaint();
   }
   async function tick(){
-    if(cycle||!currentlyVisible()||!prefs.enabled||!providerReady()||!core.session().open||Date.now()-lastPoll<24000)return;
+    if(cycle||!currentlyVisible()||!autoEnabled()||!providerReady()||!core.session().open||Date.now()-lastPoll<24000)return;
     lastPoll=Date.now();
     cycle=Promise.allSettled([refreshQuotes(),chartPair&&active(chartPair.exchange)&&chart?.getResolution?.()!=='D'?chart?.refresh?.():null]);
     try{await cycle;}finally{cycle=null;repaint();}
@@ -242,7 +251,7 @@
     const card=node('section','t140-card t140-col-12 tracker-live-settings');card.dataset.liveSettings='';
     const url=node('input','t140-input');url.type='url';url.placeholder='https://tracker-data.ten-ban.workers.dev';url.id='trackerLiveProxyUrl';url.maxLength=240;url.value=prefs.origin;
     const label=node('label',null,'Proxy URL (Cloudflare Worker)');label.htmlFor=url.id;
-    const toggle=node('input');toggle.type='checkbox';toggle.checked=prefs.enabled;
+    const toggle=node('input');toggle.type='checkbox';toggle.id='trackerLiveAuto';toggle.checked=autoEnabled();
     const switchLabel=node('label','tracker-live-toggle');switchLabel.append(toggle,document.createTextNode('Tự động cập nhật trong phiên'));
     const form=node('form'),actions=node('div','tracker-live-actions');
     const save=node('button','btn','Lưu cấu hình'),refresh=node('button','btn','Làm mới ngay');save.type='submit';refresh.type='button';
@@ -250,15 +259,15 @@
     const status=node('p','t140-sub');status.dataset.liveSettingsStatus='';status.setAttribute('role','status');
     function savePrefs(){
       const p={origin:core.proxyOrigin(url.value),enabled:toggle.checked};
-      if(p.enabled&&!p.origin&&!window.TrackerDNSELiveFetch)throw Error('Thêm Proxy URL hoặc kết nối DNSE trong phiên trước khi bật tự động.');
+      if(p.enabled&&!local()&&!p.origin&&!window.TrackerDNSELiveFetch)throw Error('Thêm Proxy URL hoặc kết nối DNSE trong phiên trước khi bật tự động.');
       localStorage.setItem(storeKey,JSON.stringify(p));
       const changed=p.origin!==prefs.origin;
-      prefs=p;url.value=p.origin;if(changed)reset();
+      prefs=p;if(local())localAuto=p.enabled;url.value=p.origin;if(changed)reset();
       if(!p.enabled){quoteRequest?.ac.abort();chart?.cancelPending?.();}
       repaint();
     }
     form.onsubmit=e=>{e.preventDefault();try{savePrefs();void tick();}catch(err){status.textContent=err.message;}};
-    toggle.onchange=()=>{try{savePrefs();void tick();}catch(err){toggle.checked=prefs.enabled;status.textContent=err.message;}};
+    toggle.onchange=()=>{try{savePrefs();void tick();}catch(err){toggle.checked=autoEnabled();status.textContent=err.message;}};
     refresh.onclick=async()=>{refresh.disabled=true;try{await manual();}finally{refresh.disabled=false;}};
     actions.append(save,refresh);form.append(label,url,switchLabel,actions);
     card.append(node('h2',null,'Dữ liệu giá trong phiên'),hint,form,status);
@@ -270,6 +279,11 @@
     setInterval(()=>{repaint();void tick();if(prefs.enabled&&allowSnapshot()&&Date.now()-lastSnapshot>=300000)void refreshSnapshot();},25000);
     window.addEventListener('tracker-data-status',()=>{
       if(isDemo()&&(quoteCache.size||quoteRequest||dialog?.open))reset();repaint();
+    });
+    window.addEventListener('tracker-local-companion',()=>{
+      localAuto=local()?true:undefined;reset();
+      const toggle=$('trackerLiveAuto');if(toggle)toggle.checked=autoEnabled();
+      if(local())void tick();
     });
     window.addEventListener('tracker-preview-auth',()=>{repaint();void tick();});
     window.addEventListener('tracker-live-targets',repaint);

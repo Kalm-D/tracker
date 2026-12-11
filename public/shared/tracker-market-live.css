@@ -10,3 +10,7 @@
 .tracker-live-dialog>header{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:0 0 12px}
 .tracker-live-dialog h2{font-size:1.15rem;margin:0}
 #t140-settings>.tracker-live-settings{margin:0 0 12px;position:relative}
+.tracker-local-companion{border:1px solid var(--bd,#7581aa44);border-radius:10px;padding:10px 12px;margin:8px 0 12px}
+.tracker-local-companion-actions,.tracker-local-companion-grid>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tracker-local-companion-actions>span,.tracker-local-companion-grid>div{font-size:.82rem}
+.tracker-local-companion-grid:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px;margin-top:8px}
