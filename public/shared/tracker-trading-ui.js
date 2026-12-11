@@ -191,8 +191,15 @@
     const constraint=el('p','Giá chưa làm tròn theo bước giá. Lô mới mua có thể chưa về để bán; mức cắt lỗ không bảo đảm khớp.','trading-sub');
     chart=el('button','Mở biểu đồ mã','btn small');chart.type='button';
     chart.onclick=()=>{dialog.close();window.openTrackerTicker?.(p.ticker);};
-    if(source==='example')chart.hidden=true;
-    dialog.replaceChildren(header,meta,levels,why,risk,timing,constraint,chart);
+    const multi=el('button','Nến nhiều khung','btn small');multi.type='button';
+    multi.onclick=()=>{
+      const priceLevels=confirmed(p)?[['Mua dưới',p.entryLow,'#60a5fa'],['Mua trên',p.entryHigh,'#60a5fa'],['TP1',p.target,'#34d399'],['TP2',p.target2,'#34d399'],['Dừng lỗ',p.stop,'#f87171']]
+        .filter(([,value])=>Number.isFinite(value)).map(([title,price,color])=>({title,price,color})):[];
+      dialog.close();
+      if(!window.TrackerMarketDataService?.open({symbol:p.ticker,exchange:p.exchange,levels:priceLevels,opener:button}))window.openTrackerTicker?.(p.ticker);
+    };
+    if(source!=='live'){chart.hidden=true;multi.hidden=true;}
+    dialog.replaceChildren(header,meta,levels,why,risk,timing,constraint,chart,multi);
     if(!dialog.open)dialog.showModal();
     close.focus();
   }
@@ -269,6 +276,7 @@
       key.setAttribute('aria-haspopup','dialog');key.setAttribute('aria-label',p.ticker+' · '+p.label+(historical?' · Xem lại phiên cũ':''));
       key.onclick=()=>{render();if(key.isConnected)openPlan(p,key,source,historical);};
       const th=el('th');th.scope='row';th.append(key);row.append(th);
+      if(source==='live'){const live=el('small',null,'tracker-live-quote');live.hidden=true;live.dataset.liveSymbol=p.ticker;live.dataset.liveExchange=p.exchange;th.append(live);}
       const ex=el('td',p.exchange);ex.dataset.tradingExchange='';
       const setup=el('td',p.label);setup.dataset.label='Chiến lược';
       const status=el('td');status.dataset.label='Trạng thái';
@@ -280,7 +288,7 @@
       }
       tbody.append(row);
     }
-    table.append(caption,thead,tbody);list.replaceChildren(table);
+    table.append(caption,thead,tbody);list.replaceChildren(table);window.TrackerMarketDataService?.repaint();
   }
   function schedule(){if(!deferred)deferred=requestAnimationFrame(()=>{deferred=0;render();});}
   window.TrackerTradingUI=Object.freeze({render});

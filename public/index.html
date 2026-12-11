@@ -6279,7 +6279,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
                 <summary>Biểu đồ giá</summary>
                 <div class="screener-quick-body">
                   <select id="screenerChartSelect" aria-label="Chọn mã để xem biểu đồ"></select>
-                  <div id="screenerChartPlot"></div>
+                  <button type="button" class="btn small" data-live-chart="screener">Biểu đồ nhiều khung</button><div id="screenerChartPlot"></div>
                   <p id="screenerChartMeta"></p>
                   <section class="screener-session-card" aria-label="Giá của phiên đang xem">
                     <div class="screener-session-heading">
@@ -7570,7 +7570,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         <td data-label="Ngành">${escapeHtml(x.sector)}</td>
         <td data-label="Ngày">${escapeHtml(x.date)}</td>
         <td data-label="Data">${pill(x.dataQualityLabel || "—", x.dataQualityTone || "warn")}</td>
-        <td class="money" data-label="Giá">${fmtPrice(x.close)}</td>
+        <td class="money" data-label="Giá">${fmtPrice(x.close)}<small class="tracker-live-quote" hidden data-live-symbol="${escapeHtml(x.ticker)}" data-live-exchange="${escapeHtml(x.exchange)}"></small></td>
         <td class="money" data-label="GTGD TB20">${fmtNum(x.avgValue20B, 2)} tỷ</td>
         <td data-label="Trend">${pill(x.trendStage, x.trendTone)}</td>
         <td class="numcell" data-label="Cách đỉnh 52W">${fmtPct(x.highGapPct, 1)}</td>
@@ -8476,6 +8476,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         (state.analysisContext?.asOf&&x.date!==state.analysisContext.asOf?'<small class="compact-date">Khác phiên · '+escapeHtml(x.date||"—")+'</small>':''))).join('');
       body.querySelectorAll("[data-detail]").forEach(btn=>btn.addEventListener("click",()=>openTrackerTicker(btn.dataset.detail)));
       $("screenerQuickChart").hidden=!pageRows.length;
+      window.TrackerMarketDataService?.repaint();
       sparkSnapshot={metrics:state.metrics,rows:pageRows,analysisDate,selectionKey:key+"|"+compactOffset};
       updateScreenerSpark();
     }
@@ -8885,13 +8886,14 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     const alertPanel=el.querySelector('#watchlistEodAlerts');
     const list=[...state.watchlist].map(t=>({t,m:latestMetric(t),bar:state.series?.get(t)?.at(-1)||state.fullSeries?.get(t)?.at(-1),meta:data.watchMeta[t]||{}}));
     const fields=[['group','Nhóm theo dõi','text','Theo dõi'],['entry','Giá vào dự kiến','number',''],['target','Mục tiêu','number',''],['stop','Dừng lỗ','number','']];
-    el.innerHTML=`<div class="t140-grid"><div class="t140-card t140-col-12 wa-stockcard"><header class="wa-stock-header"><h2>Watchlist</h2><button type="button" id="waGoScreener" class="t140-btn">Thêm từ Screener</button></header>${(window.TrackerWatchlistRecovery||[]).length?'<p role="status">Có '+window.TrackerWatchlistRecovery.length+' mục nhập chưa hợp lệ được giữ riêng. Xuất Backup trong Settings để phục hồi; các mục này không được tính điểm.</p>':''}<div class="wa-stocks">${list.map(({t,m,bar,meta})=>`<details class="wa-stock" data-watch-row="${esc(t)}"${open.has(t)?' open':''}><summary><b class="wa-stock-symbol">${esc(t)}</b><span class="wa-stock-price">${Number.isFinite(bar?.close)?money(bar.close):'—'}${bar?.date?`<small>Phiên ${esc(bar.date)}${state.dataMeta?.isDemo?' · DEMO':''}</small>`:''}</span><span data-wa-summary><span>Đang đọc cảnh báo…</span></span></summary><div class="wa-stock-body"><p class="t140-sub">Tracker Score: ${m?num(m.trackerScore,0):'—'}. Kế hoạch nhập tay không tự tạo cảnh báo.</p><div class="wa-stock-fields">${fields.map(([key,label,type,fallback])=>`<label>${label}<input class="t140-input" data-w="${esc(t)}" data-f="${key}" type="${type}" ${type==='number'?'step="any"':''} value="${esc(meta[key]??fallback)}"></label>`).join('')}<label class="wa-stock-thesis">Luận điểm / ghi chú<textarea class="t140-textarea" rows="2" data-w="${esc(t)}" data-f="thesis">${esc(meta.thesis??'')}</textarea></label></div><div data-wa-rules></div><div class="wa-actions"><button class="t140-btn" type="button" data-open-watch="${esc(t)}">Chi tiết ${esc(t)}</button><button class="t140-btn danger" type="button" data-remove-watch="${esc(t)}">Bỏ ${esc(t)} khỏi Watchlist</button></div></div></details>`).join('')||'<p class="t140-empty">Watchlist đang trống. Thêm mã từ Screener.</p>'}</div></div></div>`;
+    el.innerHTML=`<div class="t140-grid"><div class="t140-card t140-col-12 wa-stockcard"><header class="wa-stock-header"><h2>Watchlist</h2><button type="button" id="waGoScreener" class="t140-btn">Thêm từ Screener</button></header>${(window.TrackerWatchlistRecovery||[]).length?'<p role="status">Có '+window.TrackerWatchlistRecovery.length+' mục nhập chưa hợp lệ được giữ riêng. Xuất Backup trong Settings để phục hồi; các mục này không được tính điểm.</p>':''}<div class="wa-stocks">${list.map(({t,m,bar,meta})=>`<details class="wa-stock" data-watch-row="${esc(t)}"${open.has(t)?' open':''}><summary><b class="wa-stock-symbol">${esc(t)}</b><span class="wa-stock-price">${Number.isFinite(bar?.close)?money(bar.close):'—'}<small class="tracker-live-quote" hidden data-live-symbol="${esc(t)}" data-live-exchange="${esc(m?.exchange||bar?.exchange||'')}"></small>${bar?.date?`<small>Phiên ${esc(bar.date)}${state.dataMeta?.isDemo?' · DEMO':''}</small>`:''}</span><span data-wa-summary><span>Đang đọc cảnh báo…</span></span></summary><div class="wa-stock-body"><p class="t140-sub">Tracker Score: ${m?num(m.trackerScore,0):'—'}. Kế hoạch nhập tay không tự tạo cảnh báo.</p><div class="wa-stock-fields">${fields.map(([key,label,type,fallback])=>`<label>${label}<input class="t140-input" data-w="${esc(t)}" data-f="${key}" type="${type}" ${type==='number'?'step="any"':''} value="${esc(meta[key]??fallback)}"></label>`).join('')}<label class="wa-stock-thesis">Luận điểm / ghi chú<textarea class="t140-textarea" rows="2" data-w="${esc(t)}" data-f="thesis">${esc(meta.thesis??'')}</textarea></label></div><div data-wa-rules></div><div class="wa-actions"><button class="t140-btn" type="button" data-open-watch="${esc(t)}">Chi tiết ${esc(t)}</button><button class="t140-btn danger" type="button" data-remove-watch="${esc(t)}">Bỏ ${esc(t)} khỏi Watchlist</button></div></div></details>`).join('')||'<p class="t140-empty">Watchlist đang trống. Thêm mã từ Screener.</p>'}</div></div></div>`;
     if(alertPanel)el.append(alertPanel);
     el.querySelector('#waGoScreener').onclick=()=>switchView('screener');
     el.querySelectorAll('[data-w]').forEach(i=>i.onchange=()=>{const t=i.dataset.w;data.watchMeta[t]=data.watchMeta[t]||{};data.watchMeta[t][i.dataset.f]=i.value;store.set('watchMeta',data.watchMeta)});
     el.querySelectorAll('[data-open-watch]').forEach(b=>b.onclick=()=>typeof openTrackerTicker==='function'?openTrackerTicker(b.dataset.openWatch):openDetail(b.dataset.openWatch));
     el.querySelectorAll('[data-remove-watch]').forEach(b=>b.onclick=()=>{toggleWatch(b.dataset.removeWatch);(el.querySelector('.wa-stock summary')||el.querySelector('#waGoScreener'))?.focus();});
     window.TrackerWatchlistAlerts?.refreshRows();
+    window.TrackerMarketDataService?.repaint();
     if(restoreFocus)[...el.querySelectorAll('[data-w]')].find(i=>i.dataset.w===focus.dataset.w&&i.dataset.f===focus.dataset.f)?.focus({preventScroll:true});
   }
   function holdings(){const map={};data.portfolio.forEach(x=>{const t=x.ticker.toUpperCase();const h=map[t]||(map[t]={ticker:t,qty:0,cost:0,dividend:0});if(x.type==='BUY'){h.qty+=+x.qty;h.cost+=+x.qty*+x.price}else if(x.type==='SELL'){const avgc=h.qty?h.cost/h.qty:0;h.qty-=+x.qty;h.cost-=avgc*+x.qty}else if(x.type==='DIV'){h.dividend+=+x.amount}});return Object.values(map).filter(h=>h.qty>0.000001)}
@@ -8932,7 +8934,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       <div class="t140-card t140-col-6"><h2>Data Quality</h2><div class="t140-sub">Engine Data Quality Gate được giữ nguyên và luôn chạy trước pipeline.</div><div class="t140-note" style="margin-top:10px">Nguồn hiện tại: <b>${esc(state.lastDataSource)}</b> • ${state.rawRows.length.toLocaleString('vi-VN')} dòng • ${state.metrics.length} mã phân tích.</div></div>
       <div class="t140-card t140-col-12"><h2>Diagnostics / Self-test</h2><div class="t140-sub">Kiểm tra nhanh sau khi copy file sang máy khác hoặc mở trên điện thoại.</div><div class="t140-toolbar"><button id="t140SelfTestBtn" class="t140-btn primary">Chạy Self-test</button><span class="t140-muted">${window.TRACKER_UI_PREVIEW_LABEL||VERSION}</span></div><div id="t140SelfTestOut" class="t140-note">Chưa chạy.</div></div></div>`;
     el.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{data.theme=b.dataset.theme;store.set('theme',data.theme);applyTheme();renderSettings()});
-    document.getElementById('t140Backup').onclick=backup;document.getElementById('t140Restore').onchange=restore;document.getElementById('t140SelfTestBtn').onclick=runSelfTest;
+    document.getElementById('t140Backup').onclick=backup;document.getElementById('t140Restore').onchange=restore;document.getElementById('t140SelfTestBtn').onclick=runSelfTest;window.TrackerMarketDataService?.settings(el);
   }
   function runSelfTest(){const tests=[];const add=(name,ok,detail)=>tests.push({name,ok,detail});add('Raw data',state.rawRows.length>0,`${state.rawRows.length} dòng`);add('Metrics',state.metrics.length>0,`${state.metrics.length} mã`);const ts=(state.metrics||[]).map(x=>x.ticker);add('Ticker unique',new Set(ts).size===ts.length,`${new Set(ts).size}/${ts.length}`);add('Price validity',(state.metrics||[]).every(x=>Number.isFinite(x.close)&&x.close>0),'close > 0');add('Data Quality',!!state.quality&&!!state.quality.counts,state.quality?.standardDate||'—');let ls=true;try{localStorage.setItem(KEY+'diag','1');localStorage.removeItem(KEY+'diag')}catch(_){ls=false}add('Local storage',ls,ls?'có thể lưu':'trình duyệt đang chặn');let formula=true;try{const m=metrics()[0];if(m)evalFormula(m,'trackerScore + rsPercentile')}catch(_){formula=false}add('Formula engine',formula,formula?'OK':'lỗi');const out=document.getElementById('t140SelfTestOut');out.innerHTML=tests.map(t=>`<span class="t140-chip" style="border-color:${t.ok?'rgba(22,199,154,.28)':'rgba(255,92,116,.28)'}">${t.ok?'✓':'✕'} ${esc(t.name)}: ${esc(t.detail)}</span>`).join(' ');if(tests.every(t=>t.ok))toast('Self-test: tất cả hạng mục PASS.');else toast(`Self-test: ${tests.filter(t=>!t.ok).length} hạng mục cần kiểm tra.`)}
   function backup(){const payload={version:VERSION,createdAt:new Date().toISOString(),watchlist:[...state.watchlist],watchlistRecovery:window.TrackerWatchlistRecovery||[],rules:data.rules,ruleLogic:data.ruleLogic,strategies:data.strategies,fundamentals:data.fundamentals,watchMeta:data.watchMeta,portfolio:data.portfolio,dividends:data.dividends,journals:data.journals,alerts:data.alerts,theme:data.theme,formula:data.customFormula};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=`Tracker_${VERSION.replace(/\s/g,'_')}_Backup.json`;a.click();URL.revokeObjectURL(u)}
@@ -9288,9 +9290,9 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
     const idx=compactIndexPanel(state.series?.get('VNINDEX')||state.fullSeries?.get('VNINDEX')||[],demo);
     const reg=state.marketRegime||{};
     const expand=id=>!!el.querySelector('#'+id)?.open;
-    const head='<header class="compact-market-head"><h1>Thị trường</h1><button type="button" class="btn small" data-preview-playbook-open aria-haspopup="dialog" aria-controls="playbookBackdrop">Cách đọc thị trường</button></header>';
+    const head='<header class="compact-market-head"><h1>Thị trường</h1><button type="button" class="btn small" data-live-chart="VNINDEX" data-live-chart-exchange="INDEX">Biểu đồ nhiều khung VN-Index</button><button type="button" class="btn small" data-preview-playbook-open aria-haspopup="dialog" aria-controls="playbookBackdrop">Cách đọc thị trường</button></header>';
     if(!idx.last&&!enough){
-      el.innerHTML=head+'<p class="compact-market-unavailable">Chưa đủ dữ liệu để tính chỉ số hoặc độ rộng thị trường.</p>';
+      el.innerHTML=head+'<p><small class="tracker-live-quote" hidden data-live-symbol="VNINDEX" data-live-exchange="INDEX"></small></p><p class="compact-market-unavailable">Chưa đủ dữ liệu để tính chỉ số hoặc độ rộng thị trường.</p>';
       return;
     }
     const regimeLabels={UPTREND:'Tăng',EARLY_RECOVERY:'Hồi phục sớm',SIDEWAY:'Đi ngang',DISTRIBUTION:'Phân phối',DOWNTREND:'Giảm',CAPITULATION:'Bán tháo'};
@@ -9299,7 +9301,7 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
       <section class="v2-card"><h2>Tín hiệu O’Neil</h2><p class="v2-sub">${esc(on.status||'Chưa có tín hiệu')} · Phiên phân phối: <b>${on.distributionDays??'—'}</b></p>${marketTiming(on)}</section></div>
       <section class="v2-card compact-market-sector"><h2>Sector Rotation</h2><p class="v2-sub">So sánh sức mạnh và độ đồng thuận trong tập mã đủ dữ liệu.</p><div class="v2-heat">${sectors.slice(0,10).map(s=>`<div class="cell"><b>${esc(s.name)}</b><span>RS ${Math.round(s.rs)} · Đồng thuận ${Math.round(s.conf)}</span><span class="${s.ret>=0?'v2-good':'v2-bad'}">RS 3 tháng ${pct(s.ret)}</span></div>`).join('')||'<p class="v2-sub">Chưa có dữ liệu ngành.</p>'}</div></section>`;
     el.innerHTML=head+`<section class="compact-market-summary">
-      <dl class="compact-market-metrics"><div><dt>VN-Index</dt><dd>${idx.last?num(idx.last.close,2)+' điểm':'Chưa có dữ liệu'}</dd>${idx.last?`<dd class="v2-sub">${esc(idx.last.date)}${idx.change===null?'':' · '+(idx.change>=0?'+':'')+pct(idx.change,2)}</dd>`:''}</div>
+      <dl class="compact-market-metrics"><div><dt>VN-Index</dt><dd>${idx.last?num(idx.last.close,2)+' điểm':'Chưa có dữ liệu'}<small class="tracker-live-quote" hidden data-live-symbol="VNINDEX" data-live-exchange="INDEX"></small></dd>${idx.last?`<dd class="v2-sub">${esc(idx.last.date)}${idx.change===null?'':' · '+(idx.change>=0?'+':'')+pct(idx.change,2)}</dd>`:''}</div>
       <div><dt>Xu hướng thị trường</dt><dd>${esc(regime)}</dd></div>
       <div><dt>Mã trên MA50</dt><dd>${enough?pct(h.above50,0):'Chưa đủ dữ liệu'}</dd>${enough?`<dd class="v2-sub">Trên MA200: ${pct(h.above200,0)}</dd>`:''}</div></dl>
       <p class="compact-market-context v2-sub">${demo?'Demo (giả lập) · ':''}${esc(state.analysisContext?.marketLimitation||'Chưa xác minh phạm vi dữ liệu.')}</p></section>
@@ -9364,7 +9366,7 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
           <summary aria-label="Chọn mã cổ phiếu">${esc(meta.selected||'Chọn mã')} ▾</summary>
           <div class="lab-picker-panel"><input id="v2TickerSearch" class="v2-input" type="search" placeholder="Tìm mã cổ phiếu…" aria-label="Tìm mã trong Research Lab" autocomplete="off">
           <select id="v2TickerSelect" class="v2-select" size="8" aria-label="Danh sách mã cổ phiếu">${options(available)}</select><div id="v2TickerCount" class="v2-sub" aria-live="polite">${available.length} mã</div></div>
-        </details>${x?`<button id="v2OpenClassic" class="v2-btn" type="button">Chi tiết mã</button>`:''}</div>
+        </details>${x?`<button id="v2OpenClassic" class="v2-btn" type="button">Chi tiết mã</button>${state.dataMeta?.isDemo?'':`<button type="button" class="v2-btn" data-live-chart="${esc(x.ticker)}" data-live-chart-exchange="${esc(x.exchange)}">Biểu đồ nhiều khung</button><small class="tracker-live-quote" hidden data-live-symbol="${esc(x.ticker)}" data-live-exchange="${esc(x.exchange)}"></small>`}`:''}</div>
       </header>
       ${x?labBody(x,a,opened):'<p class="v2-card">Chưa có dữ liệu giá để nghiên cứu.</p>'}
     </div>`;
@@ -11732,7 +11734,7 @@ if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
 <link rel="stylesheet" href="./shared/tracker-trading.css?v=6">
 <script src="./shared/tracker-matched-turnover.js?v=2" defer></script>
 <script src="./shared/tracker-bounce-engine.js?v=3" defer></script>
-<script src="./shared/tracker-trading-ui.js?v=6" defer></script>
+<script src="./shared/tracker-trading-ui.js?v=7" defer></script>
 <script src="./shared/tracker-compact.js?v=5" defer></script>
 <script src="./shared/tracker-screener-indicators.js?v=1" defer></script>
 <script src="./shared/tracker-screener-candles.js?v=1" defer></script>
@@ -11742,6 +11744,11 @@ if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
 <link rel="stylesheet" href="./shared/ui-preview-chart.css?v=20261210-candles">
 <script src="./shared/ui-preview-fixes.js?v=20261210" defer></script>
 <script src="./shared/ui-preview-onboarding.js?v=20261210b" defer></script>
+<link rel="stylesheet" href="./shared/tracker-live-chart.css?v=1">
+<link rel="stylesheet" href="./shared/tracker-market-live.css?v=1">
+<script src="./shared/tracker-market-live.js?v=1" defer></script>
+<script src="./shared/tracker-live-chart.js?v=1" defer></script>
+<script src="./shared/tracker-market-live-ui.js?v=1" defer></script>
 <script>
 window.TrackerUIOpenCsv=function(){
   if(matchMedia('(max-width:768px)').matches&&window.TrackerUIOpenCsvMobile)return window.TrackerUIOpenCsvMobile();
