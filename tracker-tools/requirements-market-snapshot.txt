@@ -1,0 +1,9 @@
+# Official origin and hashes instead of a second index (which would also compete for unrelated dependencies).
+# Keep separate from the existing Owner DNSE workflow dependency set.
+vnstock @ https://vnstocks.com/api/packages/files/vnstock/6.0.4/vnstock-6.0.4-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl#sha256=bdacf65d8a2e86f67c7bacecd0392878ef090273d0488178110bcb14d50d3dea ; sys_platform == "linux" and platform_machine == "x86_64"
+vnstock @ https://vnstocks.com/api/packages/files/vnstock/6.0.4/vnstock-6.0.4-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl#sha256=4dc12e8e3e2f317222f9de57b0e3f168ce36cec646781d6838d0a1b3d985596f ; sys_platform == "linux" and platform_machine == "aarch64"
+vnstock @ https://vnstocks.com/api/packages/files/vnstock/6.0.4/vnstock-6.0.4-cp310-abi3-macosx_10_12_x86_64.whl#sha256=67670916e2c0af3c8544b63dfa2b0ca06c28ccace1192ee60047e12cd236c1de ; sys_platform == "darwin" and platform_machine == "x86_64"
+vnstock @ https://vnstocks.com/api/packages/files/vnstock/6.0.4/vnstock-6.0.4-cp310-abi3-macosx_11_0_arm64.whl#sha256=53d845ae60b6ce7f31a5e078bbdae6298dc41b951bf47d3effbbd42d832280d7 ; sys_platform == "darwin" and platform_machine == "arm64"
+vnstock @ https://vnstocks.com/api/packages/files/vnstock/6.0.4/vnstock-6.0.4-cp310-abi3-win_amd64.whl#sha256=ed8dd472aa61de648606ae9b3885772c4725204caffdb39eec61d6d18dc0d9a2 ; sys_platform == "win32" and platform_machine == "AMD64"
+vnstock-oapi @ https://vnstocks.com/api/packages/files/vnstock-oapi/0.1.5/vnstock_oapi-0.1.5-py3-none-any.whl#sha256=ac2b0b0d1448c347db0c013d9bf7e74ec960b25454411b960b6c79a2e05c6aba
+pandas==2.3.3

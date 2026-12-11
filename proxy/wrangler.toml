@@ -1,0 +1,16 @@
+name = "tracker-market-proxy"
+main = "cloudflare-worker.js"
+compatibility_date = "2026-12-01"
+preview_urls = false
+
+[vars]
+TRACKER_ORIGIN = "https://kalm-d.github.io"
+# No endpoint, provider, license reference or access mode by default.
+
+# Optional for private, mandatory for licensed-public.
+# [[ratelimits]]
+# name = "TRACKER_RATE"
+# namespace_id = "1001"
+# [ratelimits.simple]
+# limit = 15
+# period = 60

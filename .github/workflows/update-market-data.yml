@@ -1,0 +1,59 @@
+name: Tracker VNStock snapshot (private candidate)
+on:
+  schedule:
+    # Check the last closed session at 09:17 and 15:12 Vietnam time.
+    - cron: '17 2 * * 1-5'
+    - cron: '12 8 * * 1-5'
+    # Collect only after provider's recommended 15:30 EOD cutoff.
+    - cron: '42 8 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      collect:
+        description: Collect a private validated candidate (requires separately authorized provider)
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: tracker-vnstock-private-candidate
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      COLLECT_ENABLED: ${{ vars.TRACKER_SSI_PRIVATE_COLLECTION_AUTHORIZED }}
+      COLLECT_NOW: ${{ (github.event_name == 'schedule' && github.event.schedule == '42 8 * * 1-5') || (github.event_name == 'workflow_dispatch' && inputs.collect) }}
+      MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate snapshot entry point without provider credentials
+        run: |
+          python -m unittest discover -s tests -p test_market_snapshot.py
+          python tracker-tools/build_market_snapshot.py
+      - name: Install provider SDK only for authorized runs
+        if: env.COLLECT_ENABLED == 'true' && env.COLLECT_NOW == 'true'
+        run: python -m pip install -r tracker-tools/requirements-market-snapshot.txt
+      - name: Validate authorized EOD candidate (no publication)
+        if: env.COLLECT_ENABLED == 'true' && env.COLLECT_NOW == 'true'
+        env:
+          TRACKER_SSI_PRIVATE_COLLECTION_AUTHORIZED: ${{ vars.TRACKER_SSI_PRIVATE_COLLECTION_AUTHORIZED }}
+          SSI_API_KEY: ${{ secrets.SSI_API_KEY }}
+          SSI_API_SECRET: ${{ secrets.SSI_API_SECRET }}
+        run: |
+          opts=(--collect)
+          if test "$MANUAL" = true; then opts+=(--manual); fi
+          python tracker-tools/build_market_snapshot.py "${opts[@]}"
+      - name: Remove private data from ephemeral runner
+        if: always()
+        run: rm -rf -- work/live-market

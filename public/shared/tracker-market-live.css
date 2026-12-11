@@ -1,0 +1,12 @@
+.tracker-live-status{margin:.35rem 0 .7rem;padding:.45rem .65rem;font-size:.82rem;line-height:1.45;color:var(--muted,#94a3b8);overflow-wrap:anywhere}
+.tracker-live-quote{display:block;font-size:.71rem;line-height:1.4;color:var(--accent,#38bdf8);font-variant-numeric:tabular-nums;white-space:normal}
+.tracker-live-quote[hidden]{display:none!important}
+.tracker-live-settings form{display:grid;gap:.65rem;max-width:660px}
+.tracker-live-settings label{display:block}
+.tracker-live-toggle{display:flex!important;align-items:center;gap:.5rem;min-height:32px}
+.tracker-live-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.tracker-live-dialog{width:min(930px,calc(100vw - 24px));max-height:calc(100dvh - 28px);box-sizing:border-box;overflow:auto;padding:clamp(10px,2vw,20px);color:var(--text,#e2e8f0);background:var(--surface,#101a24);border:1px solid var(--line,#334155);border-radius:14px}
+.tracker-live-dialog::backdrop{background:#071121c0}
+.tracker-live-dialog>header{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:0 0 12px}
+.tracker-live-dialog h2{font-size:1.15rem;margin:0}
+#t140-settings>.tracker-live-settings{margin:0 0 12px;position:relative}

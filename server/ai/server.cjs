@@ -10,6 +10,7 @@ const {Accounts,passwordHash,verifyPassword,capabilities,owned}=require('./accou
 async function body(req){const chunks=[];let size=0;for await(const x of req){size+=x.length;if(size>20000)throw new Error('Yêu cầu quá lớn.');chunks.push(x);}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))||'{}');}
 function createApp({env=process.env,dir=path.resolve(env.TRACKER_AI_JOBS_DIR||path.join(root,'.ai-jobs')),gateway,tools,durability=null,privateMarket=null}={}){
  const privateMode=env.TRACKER_MARKET_PRIVATE_DNSE==='true';
+ const dnseLive=privateMode?require('./dnse-live-relay.cjs').create(env):null;
  if(privateMode&&!privateMarket)throw Error('Web DNSE cá nhân cần kho snapshot riêng, không fallback dữ liệu public.');
  // Không gửi dữ liệu gốc/đã xử lý của tài khoản DNSE sang nhà cung cấp AI bên ngoài.
  if(privateMode)env={...env,GEMINI_API_KEY:'',GROQ_API_KEY:''};
@@ -67,7 +68,7 @@ function createApp({env=process.env,dir=path.resolve(env.TRACKER_AI_JOBS_DIR||pa
     for(const [k,s] of sessions)if(s.until<Date.now())sessions.delete(k);
     if(sessions.size>=10)sessions.delete(sessions.keys().next().value);
     const id=crypto.randomBytes(32).toString('hex'),csrf=crypto.randomBytes(24).toString('hex');sessions.set(id,{identity,until:Date.now()+7200000,csrf,rateAt:Date.now(),rateCount:0});
-    res.setHeader('Set-Cookie',[cookie(id,7200),cookie('',0).replace('Path=/;','Path=/api/ai;')]);return json(res,200,{ok:true,csrf,...(privateMode?{token:id}:{}),role:identity.role,identity:{id:identity.id,username:identity.username},capabilities:capabilities(identity)});
+    res.setHeader('Set-Cookie',[cookie(id,7200),cookie('',0).replace('Path=/;','Path=/api/ai;')]);return json(res,200,{ok:true,csrf,...(privateMode?{token:id}:{}),role:identity.role,identity:{id:identity.id,username:identity.username},capabilities:capabilities(identity),...(dnseLive&&identity.role==='owner'?{dnseLive:true}:{})});
    }
    const id=privateMode&&req.headers.authorization!==undefined?String(req.headers.authorization).match(/^Bearer ([a-f0-9]{64})$/)?.[1]:(req.headers.cookie||'').match(/(?:^|;\s*)tracker_ai_session=([a-f0-9]{64})(?:;|$)/)?.[1],session=sessions.get(id);
    if(!session||session.until<Date.now()){if(id)sessions.delete(id);return json(res,401,{error:'Cần đăng nhập vào backend AI.'});}
@@ -75,10 +76,16 @@ function createApp({env=process.env,dir=path.resolve(env.TRACKER_AI_JOBS_DIR||pa
    const permissions=capabilities(identity);
    if(Date.now()-session.rateAt>60000){session.rateAt=Date.now();session.rateCount=0;}if(++session.rateCount>120)return json(res,429,{error:'Quá nhiều yêu cầu.'});
    if(!['GET','HEAD'].includes(req.method)&&(!origin||origin!==expected&&!privateSelf||!safeEqual(req.headers['x-tracker-csrf']||'',session.csrf)))return json(res,403,{error:'Thiếu mã bảo vệ phiên hoặc Origin hợp lệ.'});
-   if(route==='session'&&req.method==='GET')return json(res,200,{role:identity.role,identity:{id:identity.id,username:identity.username},capabilities:permissions,csrf:session.csrf,...(identity.role==='owner'?gateway.status():{}),version:VERSION});
+   if(route==='session'&&req.method==='GET')return json(res,200,{role:identity.role,identity:{id:identity.id,username:identity.username},capabilities:permissions,csrf:session.csrf,...(identity.role==='owner'?gateway.status():{}),...(dnseLive&&identity.role==='owner'?{dnseLive:true}:{}),version:VERSION});
    if(route==='logout'&&req.method==='POST'){sessions.delete(id);res.setHeader('Set-Cookie',[cookie('',0),cookie('',0).replace('Path=/;','Path=/api/ai;')]);return json(res,200,{ok:true});}
    if(privateMode&&(/^(market|jobs|monitors|operations)(\/|$)/.test(route))&&identity.role!=='owner')return json(res,403,{error:'Dữ liệu và nghiên cứu DNSE cá nhân chỉ dành cho chủ tài khoản nguồn.'});
    if(privateMode&&route==='jobs'&&req.method==='POST')return json(res,409,{error:'Nguồn DNSE cá nhân chưa bật gửi dữ liệu sang AI bên ngoài. Screener và phân tích bằng engine vẫn dùng được.'});
+   if(privateMode&&/^market\/intraday\/(bars|quotes)$/.test(route)){
+    if(req.method!=='GET')return json(res,405,{error:'Chỉ đọc dữ liệu thị trường.'});
+    if(!dnseLive)return json(res,404,{error:'DNSE trong phiên chưa được cấu hình.'});
+    try{return json(res,200,await dnseLive.read(route.split('/').at(-1),url.searchParams));}
+    catch(e){if(e.retryAfter){res.setHeader('Retry-After',String(e.retryAfter));res.setHeader('Access-Control-Expose-Headers','Retry-After');}return json(res,e.status||503,{error:'Không lấy được dữ liệu DNSE trong phiên.'});}
+   }
    if(privateMode&&route.startsWith('market/')&&['GET','HEAD'].includes(req.method)){
     const name=route.slice(7);if(!['active.json','status.json'].includes(name)&&!/^snapshots\/[a-f0-9]{64}\.json\.gz$/.test(name))return json(res,404,{error:'Không tìm thấy snapshot riêng.'});
     try{const asset=await privateMarket.asset(name);res.writeHead(200,{'Content-Type':asset.type,'Cache-Control':'private, no-store'});return res.end(req.method==='HEAD'?undefined:asset.bytes);}catch{return json(res,503,{error:'Snapshot DNSE riêng chưa sẵn sàng; giữ dữ liệu trước.'});}
