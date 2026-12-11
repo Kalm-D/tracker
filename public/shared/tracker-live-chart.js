@@ -90,7 +90,7 @@
     credit.href='https://www.tradingview.com/';credit.target='_blank';credit.rel='noopener noreferrer';
     wrapper.append(toolbar,readout,stage,external,note,credit);
     host.append(wrapper);
-    let selected='D', displayed=null, widget=false, chart, candle, volume, controller, sequence=0, dead=false, currentPromise, drawing=[], selectedBar=null;
+    let selected=Object.hasOwn(intervals,o.initialResolution)?o.initialResolution:'D', displayed=null, widget=false, chart, candle, volume, controller, sequence=0, dead=false, currentPromise, drawing=[], selectedBar=null;
     let didFit=false, dailySource=typeof o.dailySource==='string'?o.dailySource:'Dữ liệu cuối phiên của Tracker';
     const sets=new Map(), buttons=new Map(), levels=[];
     const startingDaily=normalizeBars(o.dailyBars,'D');
@@ -196,7 +196,7 @@
       toolbar.append(b);buttons.set(f,b);
     }
     let tvButton;
-    if(tv) {
+    if(tv&&!o.localOnly) {
       tvButton=node('button','tracker-live-chart-button tracker-live-chart-tv','TradingView');
       tvButton.type='button';
       tvButton.title='Tải biểu đồ bên ngoài theo dữ liệu và độ trễ của TradingView';
@@ -262,7 +262,7 @@
     }
     const api={dispose,refresh,cancelPending:stop,setDailyBars,getResolution:()=>widget?null:selected};
     charts.set(host,api);
-    if(chart&&!sets.has('D')&&o.loadBars)void refresh({incremental:false});
+    if(chart&&(selected!=='D'||!sets.has('D'))&&o.loadBars)void refresh({incremental:false});
     return api;
   }
   root.TrackerLiveChart=Object.freeze({mount,normalizeBars,tvSymbol});
