@@ -41,8 +41,8 @@ test('Pages DNSE vẫn không chứa giá/Backtest/secret; HTML và token chỉ 
  assert.throws(()=>M.renderIndex(html,{apiBase:'https://evil.test'}));
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
-test('Job DNSE không có quyền Pages/artifact; cờ tắt và ngày nghỉ không gọi nguồn',()=>{
- assert.equal(E.plan({},now).run,false);assert.equal(E.plan({TRACKER_DNSE_EOD_ENABLED:'true'},now).run,false);assert.equal(E.plan({TRACKER_DNSE_EOD_ENABLED:'true'},new Date('2026-11-16T09:17:00Z')).run,true);
+test('Job DNSE không có quyền Pages/artifact; cờ tắt không gọi nguồn',()=>{
+ assert.equal(E.plan({},now).run,false);assert.equal(E.plan({TRACKER_DNSE_EOD_ENABLED:'true'},now).session,'2026-11-13');assert.equal(E.plan({TRACKER_DNSE_EOD_ENABLED:'true'},new Date('2026-11-16T09:17:00Z')).run,true);
  const w=fs.readFileSync(path.join(root,'.github/workflows/dnse-private-eod.yml'),'utf8');assert.ok(w.includes("cron: '17 9 * * 1-5'"));for(const unsafe of ['pages: write','upload-artifact','upload-pages-artifact','deploy-pages','git push'])assert.ok(!w.includes(unsafe));
 });
 test('HTTP: anon 401, User/Admin 403 cả dữ liệu và AI; Owner dùng bearer+CSRF; logout thu hồi phiên',async()=>{
@@ -90,10 +90,17 @@ test('Lịch DNSE: chuyển năm, nghỉ lễ, trước đóng cửa và ngày c
  for(const at of ['2026-11-24T09:17:00Z','2026-11-25T02:15:00Z']){
   const q=Q.assess({asOf:'2026-11-23',snapshotKind:'EOD'},new Date(at));assert.equal(q.expectedSession,'2026-11-23');assert.equal(q.status,'FRESH');
  }
- assert.equal(E.plan(enabled,new Date('2026-11-24T09:17:00Z')).reason,'NON_TRADING_DAY');
- assert.equal(E.plan(enabled,new Date('2026-12-31T09:17:00Z')).run,true);
- assert.equal(E.plan(enabled,new Date('2026-12-04T07:59:00Z')).reason,'SESSION_NOT_CLOSED');
- assert.equal(E.plan(enabled,new Date('2026-09-02T09:17:00Z')).reason,'NON_TRADING_DAY');
+ // Ngày nghỉ hoặc trước giờ đóng cửa: chỉ nhắm phiên đã đóng gần nhất, không bao giờ nhắm phiên đang mở.
+ assert.deepEqual(E.plan(enabled,new Date('2026-11-24T09:17:00Z')),{run:true,status:'READY',reason:'LAST_CLOSED_SESSION',session:'2026-11-23'});
+ assert.deepEqual(E.plan(enabled,new Date('2026-12-31T09:17:00Z')),{run:true,status:'READY',reason:'SESSION_READY',session:'2026-12-31'});
+ assert.equal(E.plan(enabled,new Date('2026-12-04T07:59:00Z')).session,'2026-12-03');
+ assert.equal(E.plan(enabled,new Date('2026-09-02T09:17:00Z')).session,'2026-08-28');
+ // Lịch GitHub chạy trễ sang sáng hôm sau vẫn lấy đúng phiên hôm trước (thứ Sáu 11/12 lúc 09:36 sáng thứ Bảy).
+ assert.equal(E.plan(enabled,new Date('2026-12-12T02:36:00Z')).session,'2026-12-11');
+ assert.equal(E.plan(enabled,new Date('2026-12-13T02:36:00Z')).session,'2026-12-11');
+ assert.equal(E.alreadyPublished({meta:{asOf:'2026-12-11'}},'2026-12-11'),true);
+ assert.equal(E.alreadyPublished({meta:{asOf:'2026-12-10'}},'2026-12-11'),false);
+ assert.equal(E.alreadyPublished(null,'2026-12-11'),false);
  assert.equal(E.plan({},new Date('2026-12-04T09:17:00Z')).reason,'DNSE_PRIVATE_DISABLED');
  const q=Q.assess({asOf:'2026-12-31',snapshotKind:'EOD'},new Date('2027-01-04T09:17:00Z'));
  assert.equal(q.expectedSession,null);assert.ok(q.reasonCodes.includes('CALENDAR_UNVERIFIED'));
