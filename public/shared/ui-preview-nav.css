@@ -23,5 +23,3 @@ body:not(#_):not(#__) #dataCenterPanel .slot-head input[type=file] {
 #trackerPreviewCsv::before {mask:none!important;background:none!important;content:'⇧'!important;text-align:center;}
 .ui-preview-market-actions {display:flex;justify-content:flex-end;margin:0 0 10px;}
 .ui-preview-market-actions .btn {min-height:44px}
-@media (min-width:769px) { body:not(#_) #uiPreviewSummary {top:calc(var(--header-height,64px) + 6px);z-index:20;} }
-@media (max-width:768px) { body.mx-active #uiPreviewSummary {top:calc(100px + env(safe-area-inset-top));} }
