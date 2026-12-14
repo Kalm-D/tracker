@@ -18,6 +18,11 @@ test('Migration tài khoản giữ dữ liệu cũ, RLS và RPC chỉ dành cho 
   await db.exec('set role anon');await assert.rejects(rpc(owner,'acquire'),/permission denied/);await assert.rejects(db.query('select * from public.tracker_ai_cloud_documents'),/permission denied/);await db.exec('reset role; set role service_role');
   await rpc(owner,'write',{'accounts/users.json':{version:1,users:[]}});await assert.rejects(rpc(other,'acquire'),/writer_busy/);await assert.rejects(rpc(other,'write',{}),/writer_expired/);await assert.rejects(rpc(owner,'write',{'../escape':{}}),/invalid_file/);
   const files=(await rpc(owner,'acquire')).rows[0].result.files;assert.equal(files[key].marker,'EXPLICIT FIXTURE');assert.deepEqual(files['accounts/users.json'],{version:1,users:[]});
+  await assert.rejects(rpc(owner,'write',{'watchlists/owner.json':{version:1,tickers:['FPT']}}),/invalid_file/);
+  const watchSql=fs.readFileSync(path.join(root,'supabase/migrations/20261214120000_tracker_watchlist_sync.sql'),'utf8');await db.exec('reset role');await db.exec(watchSql);await db.exec(watchSql);await db.exec('set role service_role');
+  assert.equal((await db.query("select has_function_privilege('anon','public.tracker_ai_state(uuid,text,jsonb)','execute') as rpc")).rows[0].rpc,false);
+  await rpc(owner,'write',{'watchlists/owner.json':{version:1,tickers:['FPT'],revision:1}});await assert.rejects(rpc(owner,'write',{'watchlists/../x.json':{}}),/invalid_file/);await assert.rejects(rpc(owner,'write',{'watchlists/Owner.json':{}}),/invalid_file/);
+  const after=(await rpc(owner,'acquire')).rows[0].result.files;assert.deepEqual(after['watchlists/owner.json'].tickers,['FPT']);assert.equal(after[key].marker,'EXPLICIT FIXTURE');
   await rpc(owner,'release');
  }finally{await db.close();}
 });

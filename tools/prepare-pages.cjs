@@ -20,7 +20,7 @@ if(privateDnse){
     .replace('./shared/tracker-live-chart.js?v=1','./shared/tracker-live-chart.js?v=dnse-local-2')
     .replace('</body>','<script src="./shared/tracker-local-companion.js?v=2" defer></script>\n</body>')
     .replace('Tracker v2.0.1 — Evidence Research Platform','Tracker v2.1 · Quant')
-    .replace('./shared/private-market-ui.js"','./shared/private-market-ui.js?v=live-20261211"')
+    .replace('./shared/private-market-ui.js"','./shared/private-market-ui.js?v=live-20261214"')
     .replace('./shared/automatic-data.js"','./shared/automatic-data.js?v=quant-20261210"');
   fs.writeFileSync(file,html);
 }

@@ -7,6 +7,7 @@ const Analyst=require('./analyst.cjs');
 const root=path.resolve(__dirname,'../..'),publicDir=path.join(root,'public');
 const safeEqual=(a,b)=>{const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y);};
 const {Accounts,passwordHash,verifyPassword,capabilities,owned}=require('./accounts.cjs');
+const {Watchlists}=require('./watchlists.cjs');
 async function body(req){const chunks=[];let size=0;for await(const x of req){size+=x.length;if(size>20000)throw new Error('Yêu cầu quá lớn.');chunks.push(x);}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))||'{}');}
 function createApp({env=process.env,dir=path.resolve(env.TRACKER_AI_JOBS_DIR||path.join(root,'.ai-jobs')),gateway,tools,durability=null,privateMarket=null}={}){
  const privateMode=env.TRACKER_MARKET_PRIVATE_DNSE==='true';
@@ -15,7 +16,9 @@ function createApp({env=process.env,dir=path.resolve(env.TRACKER_AI_JOBS_DIR||pa
  // Không gửi dữ liệu gốc/đã xử lý của tài khoản DNSE sang nhà cung cấp AI bên ngoài.
  if(privateMode)env={...env,GEMINI_API_KEY:'',GROQ_API_KEY:''};
  if(env.TRACKER_AI_ENABLED==='true'&&env.TRACKER_AI_HOST&&!['127.0.0.1','localhost','::1'].includes(env.TRACKER_AI_HOST)&&(env.TRACKER_AI_COOKIE_SECURE!=='true'||!/^https:\/\/[^/]+$/.test(env.TRACKER_AI_ALLOWED_ORIGIN||'')))throw new Error('Bind ngoài loopback cần Origin HTTPS chính xác và cookie Secure.');
- const enabled=env.TRACKER_AI_ENABLED==='true',sessions=new Map(),attempts=new Map(),runtimeLock=acquire(dir);
+ const enabled=env.TRACKER_AI_ENABLED==='true',sessions=new Map(),attempts=new Map(),handoffs=new Map(),runtimeLock=acquire(dir);
+ // Watchlist đồng bộ chỉ bật sau khi đã chạy migration Supabase cho khóa watchlists/.
+ const watchlistSync=env.TRACKER_WATCHLIST_SYNC==='true',watchlists=new Watchlists({dir,durability});
  const operations=new Operations({dir,env});
  let research,monitoring,accounts;try{
  accounts=new Accounts({dir,env,durability});
@@ -25,6 +28,14 @@ function createApp({env=process.env,dir=path.resolve(env.TRACKER_AI_JOBS_DIR||pa
  }catch(e){operations.shutdown();runtimeLock.release();throw e;}
  const json=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
  const cookie=(value,age)=>'tracker_ai_session='+value+'; Path=/; HttpOnly; SameSite='+((env.TRACKER_AI_COOKIE_SECURE==='true')?'None; Secure':'Strict')+'; Max-Age='+age;
+ const limited=(req,map=attempts,max=5,count=true)=>{const ip=req.socket.remoteAddress,now=Date.now();let a=map.get(ip);if(!a||now-a.at>900000){a={at:now,count:0};if(map.size>=100)map.clear();map.set(ip,a);}if(count)a.count++;return a.count>max;};
+ const redeemFails=new Map();
+ function issueSession(res,identity){
+  for(const [k,s] of sessions)if(s.until<Date.now())sessions.delete(k);
+  if(sessions.size>=10)sessions.delete(sessions.keys().next().value);
+  const id=crypto.randomBytes(32).toString('hex'),csrf=crypto.randomBytes(24).toString('hex');sessions.set(id,{identity,until:Date.now()+7200000,csrf,rateAt:Date.now(),rateCount:0});
+  res.setHeader('Set-Cookie',[cookie(id,7200),cookie('',0).replace('Path=/;','Path=/api/ai;')]);return json(res,200,{ok:true,csrf,...(privateMode?{token:id}:{}),role:identity.role,identity:{id:identity.id,username:identity.username},capabilities:capabilities(identity),watchlistSync,...(dnseLive&&identity.role==='owner'?{dnseLive:true}:{})});
+ }
  const app=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
   let url;try{url=new URL(req.url,'http://localhost');}catch{return json(res,400,{error:'URL không hợp lệ.'});}
@@ -57,18 +68,23 @@ function createApp({env=process.env,dir=path.resolve(env.TRACKER_AI_JOBS_DIR||pa
   if(durability)try{await durability.flush();}catch{return json(res,503,{error:'Bộ lưu cloud chưa sẵn sàng. Thử lại sau khi kết nối được khôi phục.'});}
   const durableJson=async(status,fn)=>{const value=fn();await durability?.flush();return json(res,status,value);};
   const route=url.pathname.slice('/api/ai/'.length);
-  const logRoute=/^(login|logout|session|jobs|monitors|operations)(\/|$)/.exec(route)?.[1]||'unknown';res.once('finish',()=>operations.record('http',{route:logRoute,status:res.statusCode}));
+  const logRoute=/^(login|logout|session|handoff|watchlist|jobs|monitors|operations)(\/|$)/.exec(route)?.[1]||'unknown';res.once('finish',()=>operations.record('http',{route:logRoute,status:res.statusCode}));
   try{
    if(route==='login'&&req.method==='POST'){
     // Bound both memory and expensive scrypt attempts, including requests without Origin.
-    const ip=req.socket.remoteAddress,now=Date.now();let a=attempts.get(ip);
-    if(!a||now-a.at>900000){a={at:now,count:0};if(attempts.size>=100)attempts.clear();attempts.set(ip,a);}
-    if(++a.count>5)return json(res,429,{error:'Thử đăng nhập quá nhiều. Chờ 15 phút.'});
+    if(limited(req))return json(res,429,{error:'Thử đăng nhập quá nhiều. Chờ 15 phút.'});
     const b=await body(req),identity=accounts.authenticate(b);if(!identity)return json(res,401,{error:'Mật khẩu không hợp lệ hoặc máy chủ chưa cấu hình tài khoản.'});
-    for(const [k,s] of sessions)if(s.until<Date.now())sessions.delete(k);
-    if(sessions.size>=10)sessions.delete(sessions.keys().next().value);
-    const id=crypto.randomBytes(32).toString('hex'),csrf=crypto.randomBytes(24).toString('hex');sessions.set(id,{identity,until:Date.now()+7200000,csrf,rateAt:Date.now(),rateCount:0});
-    res.setHeader('Set-Cookie',[cookie(id,7200),cookie('',0).replace('Path=/;','Path=/api/ai;')]);return json(res,200,{ok:true,csrf,...(privateMode?{token:id}:{}),role:identity.role,identity:{id:identity.id,username:identity.username},capabilities:capabilities(identity),...(dnseLive&&identity.role==='owner'?{dnseLive:true}:{})});
+    return issueSession(res,identity);
+   }
+   if(route==='handoff/redeem'&&req.method==='POST'){
+    // Mã chuyển phiên chỉ đổi được trên chính trang của máy chủ này (cùng origin), dùng một lần, sống 60 giây.
+    let sameOrigin=false;try{sameOrigin=!!origin&&new URL(origin).host===req.headers.host;}catch{}
+    if(!sameOrigin)return json(res,403,{error:'Chỉ đổi mã chuyển phiên trên chính trang Tracker của máy chủ.'});
+    // Chỉ đếm lần đổi mã thất bại, tách khỏi giới hạn đăng nhập, để mở Backtest nhiều lần không khóa đăng nhập.
+    if(limited(req,redeemFails,10,false))return json(res,429,{error:'Thử quá nhiều lần. Chờ 15 phút.'});
+    const b=await body(req),code=typeof b.code==='string'&&/^[a-f0-9]{64}$/.test(b.code)?b.code:'',h=code&&handoffs.get(code);if(code)handoffs.delete(code);
+    const identity=h&&h.until>Date.now()?accounts.current(h.identity):null;if(!identity){limited(req,redeemFails,10);return json(res,401,{error:'Mã chuyển phiên đã hết hạn hoặc đã dùng. Đăng nhập lại.'});}
+    return issueSession(res,h.identity);
    }
    const id=privateMode&&req.headers.authorization!==undefined?String(req.headers.authorization).match(/^Bearer ([a-f0-9]{64})$/)?.[1]:(req.headers.cookie||'').match(/(?:^|;\s*)tracker_ai_session=([a-f0-9]{64})(?:;|$)/)?.[1],session=sessions.get(id);
    if(!session||session.until<Date.now()){if(id)sessions.delete(id);return json(res,401,{error:'Cần đăng nhập vào backend AI.'});}
@@ -76,7 +92,19 @@ function createApp({env=process.env,dir=path.resolve(env.TRACKER_AI_JOBS_DIR||pa
    const permissions=capabilities(identity);
    if(Date.now()-session.rateAt>60000){session.rateAt=Date.now();session.rateCount=0;}if(++session.rateCount>120)return json(res,429,{error:'Quá nhiều yêu cầu.'});
    if(!['GET','HEAD'].includes(req.method)&&(!origin||origin!==expected&&!privateSelf||!safeEqual(req.headers['x-tracker-csrf']||'',session.csrf)))return json(res,403,{error:'Thiếu mã bảo vệ phiên hoặc Origin hợp lệ.'});
-   if(route==='session'&&req.method==='GET')return json(res,200,{role:identity.role,identity:{id:identity.id,username:identity.username},capabilities:permissions,csrf:session.csrf,...(identity.role==='owner'?gateway.status():{}),...(dnseLive&&identity.role==='owner'?{dnseLive:true}:{}),version:VERSION});
+   if(route==='session'&&req.method==='GET')return json(res,200,{role:identity.role,identity:{id:identity.id,username:identity.username},capabilities:permissions,csrf:session.csrf,watchlistSync,...(identity.role==='owner'?gateway.status():{}),...(dnseLive&&identity.role==='owner'?{dnseLive:true}:{}),version:VERSION});
+   if(route==='handoff'&&req.method==='POST'){
+    if(!permissions.includes('backtest'))return json(res,403,{error:'Tài khoản không được cấp Backtest.'});
+    for(const [k,h] of handoffs)if(h.until<Date.now())handoffs.delete(k);
+    if(handoffs.size>=20)handoffs.delete(handoffs.keys().next().value);
+    const code=crypto.randomBytes(32).toString('hex');handoffs.set(code,{identity:session.identity,until:Date.now()+60000});return json(res,200,{code,expiresIn:60});
+   }
+   if(route==='watchlist'){
+    if(!watchlistSync)return json(res,404,{error:'Đồng bộ Watchlist chưa bật trên máy chủ.'});
+    if(req.method==='GET')return json(res,200,watchlists.view(identity.id));
+    if(req.method==='POST'){const input=await body(req);return await durableJson(200,()=>watchlists.apply(identity.id,input));}
+    return json(res,405,{error:'Phương thức không hợp lệ.'});
+   }
    if(route==='logout'&&req.method==='POST'){sessions.delete(id);res.setHeader('Set-Cookie',[cookie('',0),cookie('',0).replace('Path=/;','Path=/api/ai;')]);return json(res,200,{ok:true});}
    if(privateMode&&(/^(market|jobs|monitors|operations)(\/|$)/.test(route))&&identity.role!=='owner')return json(res,403,{error:'Dữ liệu và nghiên cứu DNSE cá nhân chỉ dành cho chủ tài khoản nguồn.'});
    if(privateMode&&route==='jobs'&&req.method==='POST')return json(res,409,{error:'Nguồn DNSE cá nhân chưa bật gửi dữ liệu sang AI bên ngoài. Screener và phân tích bằng engine vẫn dùng được.'});
