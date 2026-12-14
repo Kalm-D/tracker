@@ -13,6 +13,8 @@
   const day=(time)=>localDate.format(time);
   const hour=(time)=>localTime.format(time);
   const id=(exchange,symbol)=>validKey(exchange,symbol)?exchange+':'+symbol:null;
+  // Cổ phiếu niêm yết HNX chuyển sang HOSE từ phiên 28/12/2026 (data-quality.js: HNX_TRANSFER).
+  const listedExchange=(exchange,time=Date.now())=>exchange==='HNX'&&day(time)>=(quality?.HNX_TRANSFER?.resume||'2026-12-28')?'HOSE':exchange;
   function validKey(exchange,symbol){
     return exchange==='INDEX'?symbol==='VNINDEX':EXCHANGES.has(exchange)&&typeof symbol==='string'&&/^[A-Z0-9]{3}$/.test(symbol);
   }
@@ -155,5 +157,5 @@
     const days=incremental?0:resolution==='1'?3:resolution==='5'?7:resolution==='15'?14:resolution==='60'?28:180;
     return {from:start-days*SECONDS_PER_DAY,to:Math.floor(now/1000)};
   }
-  return {id,exchangeFor,day,hour,session,eligible,proxyOrigin,parseQuotes,parseBars,parseSnapshot,route,requestJSON,barRange,vpsRoutes,vpsPayload,RESOLUTIONS};
+  return {id,exchangeFor,listedExchange,day,hour,session,eligible,proxyOrigin,parseQuotes,parseBars,parseSnapshot,route,requestJSON,barRange,vpsRoutes,vpsPayload,RESOLUTIONS};
 });

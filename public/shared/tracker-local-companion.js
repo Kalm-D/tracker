@@ -3,7 +3,13 @@
   const official=location.origin==='https://kalm-d.github.io'&&/^\/tracker\/(?:index\.html)?$/.test(location.pathname);
   if(!official||location.hash!=='#dnse-local'||!window.opener)return;
   const local='http://127.0.0.1:18751';
-  const pilot=Object.freeze({FPT:'HOSE',MSR:'UPCOM',MBS:'HNX'});
+  const pilotBase=Object.freeze({FPT:'HOSE',MSR:'UPCOM',MBS:'HNX'});
+  // Mã HNX trong bộ thử chuyển sang HOSE từ phiên 28/12/2026.
+  const vnDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'});
+  function pilotNow(time=Date.now()){
+    const moved=vnDay.format(time)>=(window.TrackerDataQuality?.HNX_TRANSFER?.resume||'2026-12-28');
+    return Object.freeze(Object.fromEntries(Object.entries(pilotBase).map(([s,e])=>[s,moved&&e==='HNX'?'HOSE':e])));
+  }
   let token='',connected=false,notice,cells=new Map(),wide=false,roster=new Map(),quoteBook=null,market=null,boardRows=null,boardSummary=null,query=null,venue=null,page=0,prev,next;
   const app=()=>window.TrackerMarketDataService;
   const fmt=new Intl.NumberFormat('vi-VN');
@@ -54,7 +60,7 @@
     }));
   }
   let lastPaint=new Map(),lastInfo=null;
-  const hook=Object.freeze({ready:()=>connected,wide:()=>wide,pilot,read,exchange:s=>roster.get(s)?.exchange,
+  const hook=Object.freeze({ready:()=>connected,wide:()=>wide,get pilot(){return pilotNow();},pilotNow,read,exchange:s=>roster.get(s)?.exchange,
   async all(signal){
     const core=window.TrackerMarketLiveCore,today=core.day(Date.now());
     const request=(kind,max)=>core.requestJSON((_u,o)=>read(kind,{},o),'local',{signal,max});
@@ -86,7 +92,7 @@
       refreshBoard(quotes,x);return;
     }
     notice.textContent=detail||'Đã kết nối DNSE trên máy này';
-    for(const [symbol,exchange] of Object.entries(pilot)){
+    for(const [symbol,exchange] of Object.entries(pilotNow())){
       const q=quotes.get(exchange+':'+symbol);
       cells.get(symbol).textContent=q?fmt.format(q.price)+' đ · KL '+fmt.format(q.volume)+' · '+clock.format(q.time*1000)+(Date.now()-q.time*1000>120000?' · giá cũ':''):'Chưa có giá khớp';
     }
@@ -102,10 +108,10 @@
     notice=elem('span','Đang ghép nối với bộ DNSE trên Windows…');notice.setAttribute('role','status');
     bar.append(title,connect,off,notice);panel.append(bar);
     const row=elem('div');row.className='tracker-local-companion-grid';row.hidden=true;
-    for(const [symbol,exchange] of Object.entries(pilot)){
+    for(const [symbol,exchange] of Object.entries(pilotNow())){
       const card=elem('div'),b=elem('button',symbol+' · Biểu đồ'),q=elem('span','Chưa có giá khớp');
       b.type='button';b.className='btn small';
-      b.onclick=()=>app()?.open({symbol,exchange,opener:b});cells.set(symbol,q);card.append(b,q);row.append(card);
+      b.onclick=()=>app()?.open({symbol,exchange:pilotNow()[symbol]||exchange,opener:b});cells.set(symbol,q);card.append(b,q);row.append(card);
     }
     panel.append(row);host.after(panel);
     function controls(){connect.disabled=!token||connected;off.hidden=!connected;row.hidden=!connected||wide;if(market)market.hidden=!connected||!wide;}
