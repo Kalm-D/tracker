@@ -45,7 +45,8 @@ async function uiCase(browser,root,width,height){
       return route.abort();
     });
     await page.goto(root,{waitUntil:'domcontentloaded'});
-    const trading=page.locator(visible(mobile?'button[data-mx-view="trading"]':'#tracker140Nav button[data-v="trading"]'));
+    // Trading không còn ở thanh menu: nó là mẫu "Hồi kỹ thuật" trong khu Bộ lọc, chỉ hiện khi đã có dữ liệu.
+    const trading={click:()=>page.evaluate(()=>window.Tracker140.switchView('trading'))};
     const panel=page.locator('#tradingPanel'),status=panel.locator('#tradingStatus'),plans=panel.locator('#tradingPlans');
     const method=panel.getByRole('combobox',{name:'Lọc mẫu hình Trading'});
     const states=panel.getByRole('combobox',{name:'Lọc trạng thái Trading'});

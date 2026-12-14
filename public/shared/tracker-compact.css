@@ -299,3 +299,11 @@ html body:not(#_):not(#__) #compactScreenerPanel #resultTableWrap .screener-info
 .screener-assessment dd {margin:0;font-size:.9rem;font-weight:650;overflow-wrap:anywhere;}
 .screener-assessment ul {margin:0;padding-inline-start:1.2em;}
 .screener-assessment small {opacity:.75;}
+
+/* Một khu Bộ lọc: nhãn, các nút mẫu và ô "Bộ lọc khác" (mọi nhóm pipeline và mẫu hồi kỹ thuật). */
+#compactModes.filter-presets .filter-presets-label {font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,currentColor);margin-right:2px}
+#compactModes.filter-presets #compactFilterAll {max-width:230px;background:var(--surface);color:var(--text);border:1px solid var(--line,var(--border,#67748b));border-radius:7px}
+@media(max-width:768px){
+  #compactModes.filter-presets .filter-presets-label {flex:1 0 100%}
+  #compactModes.filter-presets #compactFilterAll {flex:1 1 170px;max-width:none}
+}
