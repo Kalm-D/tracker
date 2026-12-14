@@ -29,7 +29,8 @@ function buildFeed({key,secret,now=Date.now,Socket=globalThis.WebSocket,log=cons
    typeof d.valueIndexes==='number'&&d.valueIndexes>0&&qty(d.totalVolumeTraded)!=null&&(!quotes.has('VNINDEX')||t>=quotes.get('VNINDEX').time)){
    quotes.set('VNINDEX',{symbol:'VNINDEX',exchange:'INDEX',time:t,price:d.valueIndexes,volume:d.totalVolumeTraded,ns:0});return;
   }
-  const exchange=universe[d.symbol];
+  // Mã HNX (như MBS) chuyển sang HOSE từ 28/12/2026; DNSE khi đó gửi giá ở thị trường STO.
+  const exchange=mode==='pilot'?Core.listedExchange(universe[d.symbol],now()):universe[d.symbol];
   if(!exchange||!t||t>Math.floor(now()/1000)+10||Core.day(t*1000)!==current())return;
   if(d.boardId==='G1'&&MARKET[d.marketId]===exchange&&d.matchPrice!=null){
    const price=vnd(d.matchPrice),volume=qty(d.totalVolumeTraded), ns=Number(d.time?.Nanos)||(Number.isFinite(rawTime)?rawTime%1000*1000000:0);
