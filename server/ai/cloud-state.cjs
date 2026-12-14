@@ -16,14 +16,24 @@ class CloudState{
  async rpc(action,changes={}){
   try{
    const r=await this.fetcher(this.url,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',apikey:this.key,Authorization:'Bearer '+this.key},body:JSON.stringify({p_owner:this.owner,p_action:action,p_changes:changes}),signal:AbortSignal.timeout(12000)});
-   if(!r.ok)throw Error('storage');let size=0;const chunks=[];for await(const chunk of r.body){size+=chunk.length;if(size>MAX_BYTES+1048576)throw Error('size');chunks.push(chunk);}const result=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+   if(!r.ok){let text='';try{text=(await r.text()).slice(0,4096);}catch{}const e=Error('storage');e.busy=/writer_busy/.test(text);throw e;}let size=0;const chunks=[];for await(const chunk of r.body){size+=chunk.length;if(size>MAX_BYTES+1048576)throw Error('size');chunks.push(chunk);}const result=JSON.parse(Buffer.concat(chunks).toString('utf8'));
    if(!result||result.ok!==true)throw Error('contract');return result;
-  }catch{this.problem='Không xác nhận được bộ lưu cloud; dừng nhận tác vụ và gọi model. Kiểm tra Supabase/kết nối trước khi khởi động lại.';throw Error(this.problem);}
+  }catch(e){this.problem='Không xác nhận được bộ lưu cloud; dừng nhận tác vụ và gọi model. Kiểm tra Supabase/kết nối trước khi khởi động lại.';const error=Error(this.problem);if(e&&e.busy===true)error.busy=true;throw error;}
  }
  touch(){this.deadline=this.clock()+60000;}
  assertHealthy(){if(this.problem||!this.acquired||this.closed||this.clock()>=this.deadline)throw Error(this.problem||'Phiên ghi cloud hết hạn; cần kết nối lại trước khi chạy.');}
- async open(dir){
-  const result=await this.rpc('acquire');this.acquired=true;this.touch();
+ // wait>0: khi bản trước còn giữ quyền ghi (writer_busy), chờ nó nhả rồi thử lại; lỗi khác dừng ngay.
+ async open(dir,{wait=0,pause=5000,delay=ms=>new Promise(r=>setTimeout(r,ms)),onWait,stopped=()=>false}={}){
+  const until=this.clock()+Math.max(0,Number(wait)||0);let result,told=false;
+  for(;;){
+   try{result=await this.rpc('acquire');break;}
+   catch(e){
+    if(!e.busy||stopped())throw e;
+    if(this.clock()>=until){if(!wait)throw e;this.problem='Bản trước vẫn giữ quyền ghi Supabase sau thời gian chờ; chưa khởi động để tránh hai máy chủ cùng ghi.';const error=Error(this.problem);error.busy=true;throw error;}
+    this.problem=null;if(!told){told=true;onWait?.();}await delay(pause);
+   }
+  }
+  this.acquired=true;this.touch();
   try{const files=validateFiles(result.files);for(const [key,value]of Object.entries(files)){const target=path.join(dir,...key.split('/'));fs.mkdirSync(path.dirname(target),{recursive:true,mode:0o700});fs.writeFileSync(target,JSON.stringify(value),{flag:'wx',mode:0o600});}}
   catch{this.problem='Bản lưu Supabase không hợp lệ; giữ nguyên database và chặn khởi động.';await this.release();throw Error(this.problem);}
   this.timer=setInterval(()=>{try{this.enqueue(async()=>{await this.rpc('renew');this.touch();});}catch{this.problem=this.problem||'Phiên ghi cloud hết hạn.';}},30000).unref();return this;
