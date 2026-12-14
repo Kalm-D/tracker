@@ -6381,6 +6381,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         </div>
         <div class="actions">
           <button id="modalWatchBtn" class="btn good small">Thêm Watchlist</button>
+          <button id="modalBacktestBtn" class="btn small" type="button" hidden title="Mở Backtest với mã này">Backtest mã này</button>
           <button id="closeModalBtn" class="btn small">Đóng</button>
         </div>
       </div>
@@ -6427,6 +6428,21 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       catch (_) { /* Một số môi trường preview có thể chặn localStorage. */ }
       try { document.dispatchEvent(new CustomEvent("tracker-watchlist-change")); } catch (_) {}
     }
+    // Cho phần đồng bộ tài khoản đọc/thay Watchlist mà không chạm vào phần còn lại của trang.
+    window.TrackerWatchlistStore = {
+      read: () => [...state.watchlist],
+      replace(tickers) {
+        const next = (Array.isArray(tickers) ? tickers : []).filter(t => typeof t === "string" && /^[A-Z0-9]{3}$/.test(t));
+        const same = next.length === state.watchlist.size && next.every(t => state.watchlist.has(t));
+        if (same) return false;
+        state.watchlist = new Set(next);
+        writeWatchlistStorage([...state.watchlist]);
+        buildStages();
+        renderAll();
+        if ($("modalBackdrop").style.display === "flex" && state.selectedTicker) $("modalWatchBtn").textContent = state.watchlist.has(state.selectedTicker) ? "Bỏ khỏi Watchlist" : "Thêm Watchlist";
+        return true;
+      }
+    };
 
     function emptyQuality() {
       return {
@@ -8287,6 +8303,15 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
         $("closeModalBtn").addEventListener("click", () => $("modalBackdrop").style.display = "none");
     $("modalBackdrop").addEventListener("click", (e) => { if (e.target.id === "modalBackdrop") $("modalBackdrop").style.display = "none"; });
     $("modalWatchBtn").addEventListener("click", () => { if (state.selectedTicker) toggleWatch(state.selectedTicker); });
+    // Nút Backtest chỉ hiện khi bản web có Backtest (đăng nhập được kiểm tra ở máy chủ khi mở).
+    const syncModalBacktest = () => { $("modalBacktestBtn").hidden = !window.TrackerBacktestAccess; };
+    $("modalBacktestBtn").addEventListener("click", () => {
+      const ticker = state.selectedTicker;
+      if (!window.TrackerBacktestAccess || !/^[A-Z0-9]{3}$/.test(ticker || "")) return;
+      $("modalBackdrop").style.display = "none";
+      window.TrackerBacktestAccess.open({ ticker });
+    });
+    new MutationObserver(syncModalBacktest).observe($("modalBackdrop"), { attributes: true, attributeFilter: ["style"] });
     document.querySelectorAll("th[data-sort]").forEach(th => th.addEventListener("click", () => {
       const key = th.dataset.sort;
       if (state.sortKey === key) state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
@@ -11825,7 +11850,7 @@ media.addEventListener('change',sync);if(document.readyState==='loading')documen
 }catch(e){console.warn('Không thể bật lớp mobile Tracker:',e)}})();
 
 </script>
-<script src="./shared/backtest-access.js" defer></script>
+<script src="./shared/backtest-access.js?v=2" defer></script>
 <script>
 if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
  const panel=document.createElement('section');panel.id='quantConfig';panel.className='panel';panel.style.cssText='padding:12px;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center';
@@ -11858,6 +11883,7 @@ if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
 <script src="./shared/fflate.min.js"></script>
 <script src="./shared/personal-data.js?v=quant-20261210"></script>
 <script src="./shared/personal-ui.js" defer></script>
+<script src="./shared/account-sync.js?v=1" defer></script>
 <link rel="stylesheet" href="./shared/watchlist-alerts.css">
 <script src="./shared/watchlist-alerts.js"></script>
 <script src="./shared/watchlist-alerts-ui.js"></script>
