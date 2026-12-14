@@ -6275,6 +6275,8 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
               <button type="button" class="btn small" data-compact-mode="evidence" aria-pressed="false">Xếp hạng mẫu hình</button>
               <select id="compactFilterAll" aria-label="Tất cả bộ lọc"><option value="">Bộ lọc khác…</option></select>
               <button type="button" class="btn small" id="compactFilterAdvanced" aria-controls="compactAdvanced">Chỉnh tiêu chí</button>
+              <button type="button" class="btn small" id="compactFilterSave" title="Lưu nhóm, Lọc thêm và ngành đang chọn thành bộ lọc của bạn">Lưu bộ lọc</button>
+              <button type="button" class="btn small" id="compactFilterDelete" hidden>Xóa bộ lọc đã lưu</button>
               </div>
               <div id="resultControls" class="toolbar is-hidden">
                 <div id="tabs" class="tabs"></div>
@@ -6423,6 +6425,7 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     function writeWatchlistStorage(items) {
       try { localStorage.setItem(TrackerWatchlist.storageKey("trackerWatchlist",window.TrackerAccountId), JSON.stringify([...items,...(window.TrackerWatchlistRecovery||[])])); }
       catch (_) { /* Một số môi trường preview có thể chặn localStorage. */ }
+      try { document.dispatchEvent(new CustomEvent("tracker-watchlist-change")); } catch (_) {}
     }
 
     function emptyQuality() {
@@ -8587,16 +8590,82 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
       const box=$("compactFilterAll");if(!box)return;
       const setups=Object.entries(window.TrackerBounceEngine?.SETUPS||{});
       const many=!evidence&&selected.length>1;
-      const value=evidence||selected.length!==1?"":selected[0];
-      const key=JSON.stringify([stageMeta.map(([k])=>[k,state.stages?.[k]?.length||0]),setups,many&&selected.length]);
+      const saved=readSavedFilters(),active=matchingSavedFilter(saved);
+      const value=active?"saved:"+active.id:evidence||selected.length!==1?"":selected[0];
+      const key=JSON.stringify([stageMeta.map(([k])=>[k,state.stages?.[k]?.length||0]),setups,many&&!active&&selected.length,saved.map(f=>[f.id,f.name])]);
       if(key!==filterPresetKey){
         filterPresetKey=key;
         const opt=(v,label)=>`<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`;
-        box.innerHTML=opt("",many?"Đang giao "+selected.length+" tiêu chí":"Bộ lọc khác…")+
+        box.innerHTML=opt("",many&&!active?"Đang giao "+selected.length+" tiêu chí":"Bộ lọc khác…")+
+          (saved.length?`<optgroup label="Bộ lọc đã lưu">${saved.map(f=>opt("saved:"+f.id,f.name)).join("")}</optgroup>`:"")+
           `<optgroup label="Nhóm kỹ thuật">${stageMeta.map(([k,name])=>opt(k,name+" ("+(state.stages?.[k]?.length||0)+")")).join("")}</optgroup>`+
           (setups.length?`<optgroup label="Mẫu hồi kỹ thuật (mở Trading)">${opt("trading:","Tất cả mẫu hồi kỹ thuật")}${setups.map(([k,label])=>opt("trading:"+k,label)).join("")}</optgroup>`:"");
       }
       if(box.value!==value)box.value=value;
+      const del=$("compactFilterDelete");if(del){del.hidden=!active;del.dataset.savedId=active?.id||"";del.textContent=active?"Xóa “"+active.name+"”":"Xóa bộ lọc đã lưu";}
+    }
+    // Bộ lọc riêng: lưu các nhóm đang giao nhau, ô Lọc thêm, ô ngành và chế độ Xếp hạng mẫu hình, theo từng tài khoản trên trình duyệt này.
+    // Không lưu ngưỡng ở Chỉnh tiêu chí, vì các ngưỡng đó dùng chung cho mọi bộ lọc.
+    const SAVED_FILTER_LIMIT=20,SAVED_FILTER_NAME_MAX=40;
+    function savedFiltersKey(){return TrackerWatchlist.storageKey("trackerSavedFilters",window.TrackerAccountId);}
+    function cleanSavedFilter(f){
+      if(!f||typeof f!=="object")return null;
+      const name=String(f.name||"").replace(/\s+/g," ").trim().slice(0,SAVED_FILTER_NAME_MAX);
+      const id=String(f.id||"");
+      if(!name||!/^[a-z0-9-]{1,40}$/i.test(id))return null;
+      const keys=new Set(stageMeta.map(([k])=>k));
+      const stages=[...new Set(Array.isArray(f.stages)?f.stages.filter(k=>typeof k==="string"&&keys.has(k)):[])];
+      const tab=["all","hose","hnx","upcom","regime","risk","avoid","watch","top"].includes(f.tab)?f.tab:"all";
+      const search=typeof f.search==="string"?f.search.slice(0,60):"";
+      return {id,name,stages,tab,search,evidence:f.evidence===true};
+    }
+    function readSavedFilters(){
+      try{const raw=JSON.parse(localStorage.getItem(savedFiltersKey())||"[]");return Array.isArray(raw)?raw.map(cleanSavedFilter).filter(Boolean).slice(0,SAVED_FILTER_LIMIT):[];}
+      catch(_){return [];}
+    }
+    function writeSavedFilters(list){
+      try{localStorage.setItem(savedFiltersKey(),JSON.stringify(list));return true;}catch(_){return false;}
+    }
+    function currentFilterSnapshot(){
+      const evidence=compactMode==="evidence";
+      return {stages:evidence?[]:[...getSelectedStages()].sort(),tab:evidence?"all":(state.currentTab||"all"),search:evidence?"":$("searchInput").value.trim(),evidence};
+    }
+    function sameFilter(f,c){return f.evidence===c.evidence&&f.tab===c.tab&&f.search===c.search&&JSON.stringify([...f.stages].sort())===JSON.stringify(c.stages);}
+    function matchingSavedFilter(saved){const c=currentFilterSnapshot();return saved.find(f=>sameFilter(f,c))||null;}
+    function applySavedFilter(id){
+      const f=readSavedFilters().find(x=>x.id===id);if(!f){toast("Không tìm thấy bộ lọc đã lưu.");renderTable();return;}
+      compactMode=f.evidence?"evidence":"all";
+      setSelectedStages(f.evidence?[]:f.stages);
+      state.currentTab=f.tab;
+      $("searchInput").value=f.search;
+      compactOffset=0;
+      renderAll();
+    }
+    function saveCurrentFilter(){
+      const c=currentFilterSnapshot();
+      if(!c.evidence&&!c.stages.length&&c.tab==="all"&&!c.search){toast("Chọn ít nhất một nhóm, Lọc thêm hoặc ngành trước khi lưu.");return;}
+      const saved=readSavedFilters(),hit=saved.find(f=>sameFilter(f,c));
+      if(hit){toast("Bộ lọc này đã được lưu với tên “"+hit.name+"”.");return;}
+      const names=Object.fromEntries(stageMeta.map(([k,n])=>[k,n]));
+      const suggestion=(c.evidence?"Xếp hạng mẫu hình":c.stages.map(k=>names[k]).join(" + ")||"Bộ lọc của tôi").slice(0,SAVED_FILTER_NAME_MAX);
+      const input=window.prompt("Đặt tên cho bộ lọc (tối đa "+SAVED_FILTER_NAME_MAX+" ký tự):",suggestion);
+      if(input==null)return;
+      const name=String(input).replace(/\s+/g," ").trim().slice(0,SAVED_FILTER_NAME_MAX);
+      if(!name){toast("Chưa lưu: tên bộ lọc đang trống.");return;}
+      const same=saved.findIndex(f=>f.name.toLowerCase()===name.toLowerCase());
+      if(same>=0&&!window.confirm("Đã có bộ lọc tên “"+saved[same].name+"”. Thay bằng lựa chọn hiện tại?"))return;
+      if(same<0&&saved.length>=SAVED_FILTER_LIMIT){toast("Đã đủ "+SAVED_FILTER_LIMIT+" bộ lọc. Xóa bớt một bộ lọc trước khi lưu thêm.");return;}
+      const id=same>=0?saved[same].id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
+      const entry=cleanSavedFilter({...c,id,name});
+      const next=same>=0?saved.map((f,i)=>i===same?entry:f):[...saved,entry];
+      if(!writeSavedFilters(next)){toast("Trình duyệt chặn lưu, chưa lưu được bộ lọc.");return;}
+      filterPresetKey="";renderTable();toast("Đã lưu bộ lọc “"+name+"”.");
+    }
+    function deleteSavedFilter(id){
+      const saved=readSavedFilters(),f=saved.find(x=>x.id===id);if(!f)return;
+      if(!window.confirm("Xóa bộ lọc đã lưu “"+f.name+"”? Kết quả đang xem không đổi."))return;
+      if(!writeSavedFilters(saved.filter(x=>x.id!==id))){toast("Trình duyệt chặn lưu, chưa xóa được.");return;}
+      filterPresetKey="";renderTable();toast("Đã xóa bộ lọc “"+f.name+"”.");
     }
     function openTradingPreset(setup){
       window.Tracker140?.switchView?.("trading");
@@ -8605,8 +8674,12 @@ body:not(#_):not(#__).mx-active .mx-sheet .mx-menu-item:has(>svg)::after {conten
     $("compactFilterAll").addEventListener("change",e=>{
       const v=e.target.value;if(!v)return;
       if(v.startsWith("trading:")){e.target.value="";openTradingPreset(v.slice(8));return;}
+      if(v.startsWith("saved:")){applySavedFilter(v.slice(6));return;}
       activateCompactMode(v);
     });
+    $("compactFilterSave").addEventListener("click",saveCurrentFilter);
+    $("compactFilterDelete").addEventListener("click",e=>deleteSavedFilter(e.currentTarget.dataset.savedId||""));
+    document.addEventListener("tracker-session",()=>setTimeout(()=>{filterPresetKey="";renderTable();},0));
     $("compactFilterAdvanced").addEventListener("click",()=>{
       const mobile=document.querySelector("body.mx-active .mx-filter-button");
       if(mobile){mobile.click();return;}
@@ -9261,14 +9334,14 @@ return{SCHEMA_VERSION,validateOHLCV,applyAdjustmentFactors,pointInTime,lookAhead
       btn.id='v2NotifyBtn';
       btn.className='btn small v2-notify-btn';
       btn.innerHTML='🔔<span id="v2NotifyBadge" class="v2-badge" style="display:none">0</span>';
-      btn.title='Notification Center';
+      btn.title='Thông báo';
       btn.setAttribute('aria-label','Mở trung tâm thông báo');
       btn.setAttribute('aria-controls','v2NotifyPanel');
       btn.setAttribute('aria-expanded','false');
       btn.addEventListener('click',toggleNotifications);
       actions.appendChild(btn);
     }
-    document.body.insertAdjacentHTML('beforeend','<div id="v2NotifyPanel" class="v2-notify-panel" role="dialog" aria-label="Notification Center"></div><div id="v2PaletteOverlay" class="v2-panel-overlay"><div class="v2-palette"><input id="v2PaletteInput" placeholder="Gõ mã, dashboard, vcp, guide, backup..."><div id="v2CommandList" class="v2-command-list"></div></div></div>');
+    document.body.insertAdjacentHTML('beforeend','<div id="v2NotifyPanel" class="v2-notify-panel" role="dialog" aria-label="Thông báo"></div><div id="v2PaletteOverlay" class="v2-panel-overlay"><div class="v2-palette"><input id="v2PaletteInput" placeholder="Gõ mã, dashboard, vcp, guide, backup..."><div id="v2CommandList" class="v2-command-list"></div></div></div>');
     bindNotificationDismiss();
     setupPalette();patchDetail();
     return true;
@@ -9546,25 +9619,43 @@ const cv=document.getElementById('v2AdvCanvas');if(!cv)return;const ctx=cv.getCo
     el.querySelectorAll('.guide-section').forEach(section=>{const a=document.createElement('a');a.href='#'+section.id;a.textContent=section.querySelector('h2').textContent;a.onclick=e=>{e.preventDefault();section.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})};links.append(a)});
   }
 
+  // Chuông chỉ báo cho mã trong Watchlist (gộp mọi tín hiệu của một mã vào một dòng) và dữ liệu cũ.
+  // Tín hiệu toàn thị trường giữ nguyên cách tính cũ, nằm trong mục thu gọn và không tính vào số trên chuông.
+  function signalList(a){
+    const out=[];
+    if(a.confluence>=85)out.push({type:'good',text:`Confluence ${a.confluence}/100`});
+    if(a.vcp.confidence>=88)out.push({type:'good',text:`VCP quality ${Math.round(a.vcp.confidence)}/100`});
+    if(a.wyckoff.upthrust)out.push({type:'bad',text:'Wyckoff Upthrust được phát hiện'});
+    if(a.bollinger.squeeze==='EXTREME')out.push({type:'warn',text:'Bollinger extreme squeeze — chờ xác nhận hướng'});
+    return out;
+  }
+  function watchlistTickers(){try{const w=state.watchlist;return w&&typeof w.has==='function'?w:new Set()}catch(_){return new Set()}}
   function buildNotifications(){
-    const n=[];
+    const n=[],market=[];
     if(state.quality?.groups?.stale?.length)n.push({type:'bad',text:`${state.quality.groups.stale.length} mã đang stale > 5 phiên.`});
     const rows=currentMetrics().map(x=>({x,a:advMap.get(x.ticker)})).filter(z=>z.a);
-    rows.sort((a,b)=>b.a.confluence-a.a.confluence).slice(0,20).forEach(({x,a})=>{
-      if(a.confluence>=85)n.push({type:'good',text:`${x.ticker}: Confluence ${a.confluence}/100.`});
-      if(a.vcp.confidence>=88)n.push({type:'good',text:`${x.ticker}: VCP quality ${Math.round(a.vcp.confidence)}/100.`});
-      if(a.wyckoff.upthrust)n.push({type:'bad',text:`${x.ticker}: Wyckoff Upthrust được phát hiện.`});
-      if(a.bollinger.squeeze==='EXTREME')n.push({type:'warn',text:`${x.ticker}: Bollinger extreme squeeze — chờ xác nhận hướng.`});
+    [...rows].sort((a,b)=>b.a.confluence-a.a.confluence).slice(0,20).forEach(({x,a})=>signalList(a).forEach(s=>market.push({type:s.type,text:`${x.ticker}: ${s.text}.`})));
+    const watch=watchlistTickers();
+    rows.filter(z=>watch.has(z.x.ticker)).sort((a,b)=>b.a.confluence-a.a.confluence).forEach(({x,a})=>{
+      const s=signalList(a);if(!s.length)return;
+      const type=s.some(v=>v.type==='bad')?'bad':s.some(v=>v.type==='warn')?'warn':'good';
+      n.push({type,ticker:x.ticker,text:`${x.ticker}: ${s.map(v=>v.text).join(' · ')}.`});
     });
     meta.notifications=n.slice(0,30);
+    meta.marketNotifications=market.slice(0,30);
     const badge=document.getElementById('v2NotifyBadge');
     if(badge){badge.textContent=meta.notifications.length>9?'9+':String(meta.notifications.length);badge.style.display=meta.notifications.length?'grid':'none'}
     const p=document.getElementById('v2NotifyPanel');
     if(p){
-      p.innerHTML=`<div class="v2-notify-head"><div><b>Notification Center</b><div class="v2-sub">khi Tracker đang mở</div></div><button id="v2NotifyCloseBtn" class="v2-notify-close" type="button" aria-label="Đóng trung tâm thông báo" title="Đóng (Esc)">×</button></div>${meta.notifications.map(x=>`<div class="v2-noteitem"><span class="v2-statusdot ${x.type==='good'?'good':x.type==='bad'?'bad':''}"></span> ${esc(x.text)}</div>`).join('')||'<div class="v2-noteitem">Chưa có thông báo.</div>'}`;
+      const item=x=>`<div class="v2-noteitem"><span class="v2-statusdot ${x.type==='good'?'good':x.type==='bad'?'bad':''}"></span> ${esc(x.text)}</div>`;
+      const empty=watch.size?'Chưa có thông báo cho mã trong Watchlist.':'Chưa có thông báo. Lưu mã vào Watchlist để nhận thông báo cho mã đó.';
+      const wasOpen=p.querySelector('#v2NotifyMarket')?.open===true;
+      p.innerHTML=`<div class="v2-notify-head"><div><b>Thông báo</b><div class="v2-sub">Mã trong Watchlist · khi Tracker đang mở</div></div><button id="v2NotifyCloseBtn" class="v2-notify-close" type="button" aria-label="Đóng trung tâm thông báo" title="Đóng (Esc)">×</button></div>${meta.notifications.map(item).join('')||`<div class="v2-noteitem">${empty}</div>`}${meta.marketNotifications.length?`<details id="v2NotifyMarket" class="v2-notify-market"${wasOpen?' open':''}><summary>Tín hiệu toàn thị trường (${meta.marketNotifications.length})</summary>${meta.marketNotifications.map(item).join('')}</details>`:''}`;
       p.querySelector('#v2NotifyCloseBtn')?.addEventListener('click',closeNotifications);
     }
   }
+  document.addEventListener('tracker-watchlist-change',()=>buildNotifications());
+  document.addEventListener('tracker-session',()=>setTimeout(buildNotifications,0));
 
   function setupPalette(){const ov=document.getElementById('v2PaletteOverlay'),inp=document.getElementById('v2PaletteInput'),list=document.getElementById('v2CommandList');if(!ov||!inp||!list)return;const open=()=>{ov.classList.add('show');inp.value='';renderCommands('');setTimeout(()=>inp.focus(),20)},close=()=>ov.classList.remove('show');document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();e.stopImmediatePropagation();open()}else if(e.key==='Escape')close()},true);ov.addEventListener('click',e=>{if(e.target===ov)close()});inp.addEventListener('input',()=>renderCommands(inp.value));inp.addEventListener('keydown',e=>{if(e.key==='Enter'){list.querySelector('.v2-command')?.click()}});function renderCommands(q){q=q.trim().toLowerCase();const tickers=currentMetrics().map(x=>x.ticker);const cmds=[{k:'dashboard market',t:'Mở Thị trường',f:()=>showV2('dashboard')},{k:'lab research',t:'Mở Research Lab',f:()=>showV2('lab')},{k:'guide hdsd help',t:'Mở HDSD cho người mới',f:()=>showV2('guide')},{k:'screener filter',t:'Mở Screener',f:()=>Tracker140.switchView('screener')},{k:'backup settings',t:'Mở Cài đặt',f:()=>Tracker140.switchView('settings')},{k:'vcp scan',t:'Xem Top VCP trong Research Lab',f:()=>{const best=[...advMap.entries()].sort((a,b)=>b[1].vcp.confidence-a[1].vcp.confidence)[0];if(best)meta.selected=best[0];showV2('lab')}}];tickers.forEach(t=>cmds.push({k:t.toLowerCase(),t:`Mở ${t} trong Research Lab`,f:()=>{meta.selected=t;showV2('lab')}}));const hit=cmds.filter(c=>!q||c.k.includes(q)||c.t.toLowerCase().includes(q)).slice(0,12);list.innerHTML=hit.map((c,i)=>`<div class="v2-command" data-ci="${i}">${esc(c.t)}</div>`).join('')||'<div class="v2-command">Không có lệnh phù hợp.</div>';list.querySelectorAll('[data-ci]').forEach(x=>x.onclick=()=>{hit[+x.dataset.ci].f();close()})}}
 
@@ -11771,7 +11862,7 @@ if(window.TRACKER_QUANT_ENABLED) addEventListener('DOMContentLoaded',()=>{
 <script src="./shared/watchlist-alerts.js"></script>
 <script src="./shared/watchlist-alerts-ui.js"></script>
 <link rel="stylesheet" href="./shared/ui-preview-nav.css?v=20261214">
-<link rel="stylesheet" href="./shared/tracker-compact.css?v=8">
+<link rel="stylesheet" href="./shared/tracker-compact.css?v=9">
 <link rel="stylesheet" href="./shared/tracker-compact-market.css?v=2">
 <link rel="stylesheet" href="./shared/tracker-compact-lab.css?v=2">
 <link rel="stylesheet" href="./shared/tracker-trading.css?v=6">
