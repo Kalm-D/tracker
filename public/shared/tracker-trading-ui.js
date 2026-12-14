@@ -116,7 +116,10 @@
     panel=$('tradingPanel');if(!panel)return false;
     const head=el('header',null,'trading-head'),titles=el('div');
     titles.append(el('h1','Trading'),el('p','Sàng lọc 5 mẫu hình hồi kỹ thuật. Mã chờ xác nhận chưa có vùng mua.','trading-sub'));
-    head.append(titles);
+    // Trading là một bộ lọc mẫu của khu Bộ lọc; nút này đưa người dùng về lại bảng Sàng lọc.
+    const toFilters=el('button','← Về Bộ lọc','btn small');toFilters.type='button';toFilters.dataset.tradingBack='';
+    toFilters.onclick=()=>window.Tracker140?.switchView?.('screener');
+    head.append(titles,toFilters);
     if(window.TRACKER_UI_PORTABLE){
       example=el('button','Xem ví dụ giả lập','btn small');example.type='button';example.dataset.tradingExample='';
       example.onclick=async()=>{
@@ -291,7 +294,15 @@
     table.append(caption,thead,tbody);list.replaceChildren(table);window.TrackerMarketDataService?.repaint();
   }
   function schedule(){if(!deferred)deferred=requestAnimationFrame(()=>{deferred=0;render();});}
-  window.TrackerTradingUI=Object.freeze({render});
+  // Chọn sẵn một mẫu hồi kỹ thuật khi mở từ khu Bộ lọc. Chỉ đổi ô lọc mẫu hình, không đổi bộ quét.
+  function setSetup(key){
+    render();
+    if(!method)return false;
+    const value=String(key||'');
+    if(value&&![...method.options].some(o=>o.value===value))return false;
+    method.value=value;offset=0;draw();return true;
+  }
+  window.TrackerTradingUI=Object.freeze({render,setSetup});
   window.addEventListener('tracker-data-status',schedule);
   document.addEventListener('tracker-session',()=>{clearMatched();schedule();});
   window.addEventListener('focus',schedule);
