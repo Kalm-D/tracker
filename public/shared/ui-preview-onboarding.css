@@ -6,9 +6,8 @@
   box-sizing:border-box;
 }
 .uip-summary {
-  position:sticky;
-  top:max(8px,env(safe-area-inset-top));
-  z-index:20;
+  /* Scrolls with the page: a sticky bar covered the first rows of the table. */
+  position:static;
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -36,6 +35,3 @@
 .uip-dialog-header h2, .uip-missing h3 {font-size:1rem;margin:0}
 .uip-help, .uip-missing p {margin:6px 0 10px;line-height:1.5}
 .uip-missing {min-width:0; margin:0 0 10px; padding:10px}
-@media (max-width:760px) {
-  body.mx-active .uip-summary {top:calc(100px + env(safe-area-inset-top));z-index:20}
-}
