@@ -7,9 +7,12 @@ function plan(env,now=new Date()){
  if(env.TRACKER_DNSE_EOD_ENABLED!=='true')return {run:false,status:'SKIPPED',reason:'DNSE_PRIVATE_DISABLED'};
  const c=Q.clock(now),q=Q.assess({asOf:c.expectedSession,isDemo:false,snapshotKind:'EOD'},now);
  if(q.reasonCodes.includes('CALENDAR_UNVERIFIED'))return {run:false,status:'SKIPPED',reason:'CALENDAR_UNVERIFIED'};
- const run=Q.trading(c.today)&&c.expectedSession===c.today;
- return {run,status:run?'READY':'SKIPPED',reason:run?'SESSION_READY':Q.trading(c.today)?'SESSION_NOT_CLOSED':'NON_TRADING_DAY',session:c.expectedSession};
+ // GitHub thường chạy lịch trễ nhiều giờ, có khi sang ngày hôm sau. Vì vậy luôn nhắm phiên đã đóng gần nhất,
+ // không đòi phiên đó phải là "hôm nay"; --publish bỏ qua mà không gọi DNSE nếu kho private đã có phiên này.
+ if(!c.expectedSession)return {run:false,status:'SKIPPED',reason:'NO_CLOSED_SESSION'};
+ return {run:true,status:'READY',reason:c.expectedSession===c.today?'SESSION_READY':'LAST_CLOSED_SESSION',session:c.expectedSession};
 }
+function alreadyPublished(previous,session){return !!(previous?.meta?.asOf&&session&&previous.meta.asOf>=session);}
 async function restore(store,dir,now){
  await store.assertPrivate();const manifest=M.manifest(await store.get('active.json')),archives=[];
  for(const e of [manifest.active,...manifest.history]){const bytes=await store.get(e.file),p=M.decode(bytes,e,null,now);archives.push({e,bytes,p});}
@@ -59,11 +62,13 @@ async function run(args,env=process.env){
  if(!env.DNSE_API_KEY||!env.DNSE_API_SECRET)throw Error('Thiếu khóa DNSE trong Secrets; không gọi nguồn.');
  const store=new M.PrivateStore(env);await store.assertPrivate();fs.mkdirSync(path.join(root,'work'),{recursive:true});const temp=fs.mkdtempSync(path.join(root,'work/dnse-eod-')),dir=path.join(temp,'data');
  // Không tự bootstrap khi kho chưa có baseline DNSE đã kiểm định.
- await restore(store,dir,now);const previous=P.parse(path.join(dir,'market.json.gz'));
+ await restore(store,dir,now);const previous=P.parse(path.join(dir,'market.json.gz')),target=plan(env,now).session;
+ // Lượt chạy thêm hoặc chạy trễ: phiên đã có trong kho thì dừng trước khi gọi DNSE, không tốn hạn mức.
+ if(alreadyPublished(previous,target)){record({status:'UNCHANGED',reason:'SESSION_ALREADY_PUBLISHED',asOf:previous.meta.asOf},env,now);return;}
  const python=env.TRACKER_PYTHON||'python',csv=path.join(temp,'market.csv'),quality=path.join(temp,'quality.csv'),candidate=path.join(temp,'candidate.json');
  cp.execFileSync(python,[path.join(root,'tracker-tools/tracker_data_exporter.py'),'--source','DNSE','--sessions','320','--exchange','ALL','--sleep','3.6','--retries','3','--save-every','0','--output',csv,'--quality-output',quality,'--errors-output',path.join(temp,'errors.csv')],{cwd:root,stdio:'inherit',env:{...env,TRACKER_NODE_BINARY:process.execPath}});
  cp.execFileSync(python,[path.join(root,'tracker-tools/pack_market_data.py'),'--input',csv,'--output',candidate,'--source','DNSE Lightspeed cá nhân','--export-quality',quality],{cwd:root,stdio:'inherit',env});
  P.publish(candidate,dir,{sourceProvider:'DNSE'});record(await upload(store,dir,{previous}),env);
 }
 if(require.main===module)run(process.argv.slice(2)).catch(()=>{console.error('Job DNSE dừng an toàn: kiểm tra khóa, hạn mức, kho private và báo cáo chất lượng trong tiến trình. Không công bố dữ liệu.');process.exitCode=1;});
-module.exports={plan,restore,upload,run,record,report};
+module.exports={plan,alreadyPublished,restore,upload,run,record,report};

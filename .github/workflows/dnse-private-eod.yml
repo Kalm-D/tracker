@@ -1,7 +1,11 @@
 name: DNSE personal EOD
 on:
   schedule:
+    # 16:17 giờ Việt Nam. GitHub hay chạy lịch trễ nhiều giờ, nên thêm hai lượt dự phòng
+    # (20:17 và 06:17 sáng hôm sau). Lượt nào thấy phiên đã có trong kho thì dừng ngay, không gọi DNSE.
     - cron: '17 9 * * 1-5'
+    - cron: '17 13 * * 1-5'
+    - cron: '17 23 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: read
