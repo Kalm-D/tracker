@@ -124,10 +124,36 @@
       throw error;
     }finally{clearTimeout(t);signal?.removeEventListener('abort',abort);}
   }
+  // VPS public board (bgapidatafeed.vps.com.vn): unofficial, opt-in only. Prices come in thousand VND and
+  // volumes in lots of 10, so they are converted to the canonical VND/shares schema and still go through parseQuotes.
+  const VPS_ORIGIN='https://bgapidatafeed.vps.com.vn/', VPS_SOURCE='VPS · bảng giá công khai (không chính thức)';
+  function vpsRoutes(keys){
+    const stocks=[...new Set(keys.map(k=>k.split(':')).filter(([e,s])=>e!=='INDEX'&&id(e,s)).map(([,s])=>s))].slice(0,200);
+    return {stocks:stocks.length?VPS_ORIGIN+'getliststockdata/'+stocks.join(','):null,index:keys.includes('INDEX:VNINDEX')?VPS_ORIGIN+'getlistindexdetail/10':null};
+  }
+  function vpsPayload({stocks=[],indexes=[]}={},keys,now=Date.now()){
+    const wanted=new Map(), time=Math.floor(now/1000), quotes=[], seen=new Set();
+    for(const k of keys){const [e,s]=String(k).split(':');if(id(e,s))wanted.set(s,e);}
+    const thousand=v=>{const n=Number(v);return Number.isFinite(n)&&n>0?Math.round(n*1000):null;};
+    const shares=v=>{const n=Number(v);return Number.isFinite(n)&&n>=0?Math.round(n*10):null;};
+    for(const r of Array.isArray(stocks)?stocks:[]){
+      const symbol=typeof r?.sym==='string'?r.sym.trim().toUpperCase():'', exchange=wanted.get(symbol);
+      const price=thousand(r?.lastPrice), volume=shares(r?.lot);
+      if(!exchange||exchange==='INDEX'||seen.has(symbol)||price==null||volume==null||!Number.isSafeInteger(volume))continue;
+      const reference=thousand(r?.r);seen.add(symbol);
+      quotes.push({symbol,exchange,time,price,volume,...(reference!=null?{reference}:{})});
+    }
+    if(wanted.get('VNINDEX')==='INDEX')for(const r of Array.isArray(indexes)?indexes:[]){
+      const price=Number(r?.cIndex), ref=Number(r?.oIndex), volume=Math.round(Number(r?.vol));
+      if(String(r?.mc)!=='10'||!(Number.isFinite(price)&&price>0)||!Number.isSafeInteger(volume)||volume<0||seen.has('VNINDEX'))continue;
+      seen.add('VNINDEX');quotes.push({symbol:'VNINDEX',exchange:'INDEX',time,price,volume,...(Number.isFinite(ref)&&ref>0?{reference:ref}:{})});
+    }
+    return {source:VPS_SOURCE,priceUnit:'VND',volumeUnit:'shares',quotes};
+  }
   function barRange(resolution,now=Date.now(),incremental=false){
     const today=day(now),start=Date.parse(today+'T00:00:00+07:00')/1000;
     const days=incremental?0:resolution==='1'?3:resolution==='5'?7:resolution==='15'?14:resolution==='60'?28:180;
     return {from:start-days*SECONDS_PER_DAY,to:Math.floor(now/1000)};
   }
-  return {id,exchangeFor,day,hour,session,eligible,proxyOrigin,parseQuotes,parseBars,parseSnapshot,route,requestJSON,barRange,RESOLUTIONS};
+  return {id,exchangeFor,day,hour,session,eligible,proxyOrigin,parseQuotes,parseBars,parseSnapshot,route,requestJSON,barRange,vpsRoutes,vpsPayload,RESOLUTIONS};
 });
