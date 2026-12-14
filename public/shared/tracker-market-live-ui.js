@@ -7,8 +7,8 @@
   const $=id=>document.getElementById(id);
   const state=()=>window.TrackerDataBridge?.getState();
   function getPrefs(){
-    try{const p=JSON.parse(localStorage.getItem(storeKey));return {origin:core.proxyOrigin(p?.origin),enabled:p?.enabled===true};}
-    catch{return {origin:'',enabled:false};}
+    try{const p=JSON.parse(localStorage.getItem(storeKey));return {origin:core.proxyOrigin(p?.origin),enabled:p?.enabled===true,vps:p?.vps===true};}
+    catch{return {origin:'',enabled:false,vps:false};}
   }
   function node(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;}
   let prefs=getPrefs(),quoteRequest=null,snapshotRequest=null,quoteError='',snapshotError='';
@@ -20,7 +20,19 @@
   const wide=()=>local()&&window.TrackerLocalCompanion.wide?.()===true;
   let localAuto;
   const autoEnabled=()=>local()&&localAuto!==undefined?localAuto:prefs.enabled;
-  const providerReady=()=>Boolean(local()||prefs.origin||window.TrackerDNSELiveFetch)&&!isDemo();
+  const vps=()=>prefs.vps===true&&!isDemo();
+  const providerReady=()=>Boolean(local()||prefs.origin||window.TrackerDNSELiveFetch||prefs.vps)&&!isDemo();
+  // VPS public board, same idea as VietStride: plain GET from the browser, no key, no cookie.
+  async function readVPS(keys,{signal}={}){
+    const urls=core.vpsRoutes(keys), get=async url=>{
+      if(!url)return [];
+      const r=await fetch(url,{method:'GET',cache:'no-store',credentials:'omit',redirect:'error',signal});
+      if(!r.ok)throw Object.assign(Error('VPS trả lỗi HTTP '+r.status+'.'),{status:r.status});
+      const d=await r.json();return Array.isArray(d)?d:[];
+    };
+    const [stocks,indexes]=await Promise.all([get(urls.stocks),get(urls.index)]);
+    return new Response(JSON.stringify(core.vpsPayload({stocks,indexes},keys)),{status:200,headers:{'Content-Type':'application/json'}});
+  }
   const proxyReady=()=>Boolean(prefs.origin)&&!isDemo();
   async function readMarket(kind,fields,signal,parser){
     const routes=[];
@@ -30,6 +42,7 @@
       const dnse=window.TrackerDNSELiveFetch;
       routes.push({name:'DNSE',url:'dnse',opts:{},read:(_url,settings)=>dnse(kind,fields,settings)});
     }
+    if(vps()&&kind==='quotes')routes.push({name:'VPS công khai',url:'vps',opts:{timeout:8000},read:(_url,settings)=>readVPS(String(fields.symbols||'').split(',').filter(Boolean),settings)});
     let error;
     for(const via of routes){
       if(signal?.aborted)throw Object.assign(Error('Đã hủy lượt tải.'),{name:'AbortError'});
@@ -120,7 +133,7 @@
       window.TrackerLocalCompanion.paint(own,isDemo()?'Đang dùng demo; tạm ngừng DNSE.':!autoEnabled()?'Tự cập nhật đã tắt.':quoteError||(!core.session().open?'Ngoài giờ giao dịch.':own.size?'Giá khớp lô chẵn G1 · cập nhật trong phiên':'Đã kết nối · chờ giá khớp mới.'));
     }
     for(const t of document.querySelectorAll('[data-live-settings-status]')){
-      const message=quoteError||snapshotError||(proxyReady()?'Đã lưu Proxy. Giá chỉ đổi khi nguồn trả dữ liệu hợp lệ.':providerReady()?'DNSE trong phiên đã được cấp quyền cho Owner.':'Chưa cấu hình Proxy; DNSE hiện chỉ cung cấp dữ liệu cuối ngày nếu đã đăng nhập.');
+      const message=quoteError||snapshotError||(proxyReady()?'Đã lưu Proxy. Giá chỉ đổi khi nguồn trả dữ liệu hợp lệ.':vps()?'Đang dùng giá công khai VPS, cập nhật mỗi 10 giây trong phiên (nguồn không chính thức).':providerReady()?'DNSE trong phiên đã được cấp quyền cho Owner.':'Chưa cấu hình Proxy; DNSE hiện chỉ cung cấp dữ liệu cuối ngày nếu đã đăng nhập.');
       if(t.textContent!==message)t.textContent=message;
     }
   }
@@ -133,7 +146,7 @@
       const last=state()?.fullSeries?.get(x.symbol)?.at(-1);
       const today=core.day(Date.now()),paused=window.TrackerDataQuality?.transferPause?.(today,x.symbol,state()?.dataMeta,last);
       return !paused&&(manual||active(x.exchange));
-    }).slice(0,50).map(([k])=>k);
+    }).slice(0,vps()&&!proxyReady()&&!local()?200:50).map(([k])=>k);
     if(!keys.length&&!wide())return false;
     const ac=new AbortController(), current=contextVersion;
     const task={ac};quoteRequest=task;
@@ -242,7 +255,7 @@
     if(dialog?.open)dialog.close();repaint();
   }
   async function tick(){
-    if(cycle||!currentlyVisible()||!autoEnabled()||!providerReady()||!core.session().open||Date.now()-lastPoll<(wide()?4500:24000))return;
+    if(cycle||!currentlyVisible()||!autoEnabled()||!providerReady()||!core.session().open||Date.now()-lastPoll<(wide()?4500:vps()?10000:24000))return;
     lastPoll=Date.now();
     const refreshChart=chartPair&&active(chartPair.exchange)&&chart?.getResolution?.()!=='D'&&Date.now()-lastChartPoll>=24000;
     if(refreshChart)lastChartPoll=Date.now();
@@ -265,23 +278,26 @@
     const label=node('label',null,'Proxy URL (Cloudflare Worker)');label.htmlFor=url.id;
     const toggle=node('input');toggle.type='checkbox';toggle.id='trackerLiveAuto';toggle.checked=autoEnabled();
     const switchLabel=node('label','tracker-live-toggle');switchLabel.append(toggle,document.createTextNode('Tự động cập nhật trong phiên'));
+    const vpsBox=node('input');vpsBox.type='checkbox';vpsBox.id='trackerLiveVps';vpsBox.checked=prefs.vps;
+    const vpsLabel=node('label','tracker-live-toggle');vpsLabel.append(vpsBox,document.createTextNode('Lấy giá công khai VPS mỗi 10 giây (như VietStride, nguồn không chính thức)'));
     const form=node('form'),actions=node('div','tracker-live-actions');
     const save=node('button','btn','Lưu cấu hình'),refresh=node('button','btn','Làm mới ngay');save.type='submit';refresh.type='button';
     const hint=node('p','t140-sub','Chỉ nhập địa chỉ Worker bạn tin cậy, không nhập khóa. Proxy nhận mã cần xem, không nhận phiên DNSE/CSV. Trading, phân hạng và cảnh báo vẫn dùng nến đã đóng.');
     const status=node('p','t140-sub');status.dataset.liveSettingsStatus='';status.setAttribute('role','status');
     function savePrefs(){
-      const p={origin:core.proxyOrigin(url.value),enabled:toggle.checked};
-      if(p.enabled&&!local()&&!p.origin&&!window.TrackerDNSELiveFetch)throw Error('Thêm Proxy URL hoặc kết nối DNSE trong phiên trước khi bật tự động.');
+      const p={origin:core.proxyOrigin(url.value),enabled:toggle.checked,vps:vpsBox.checked};
+      if(p.enabled&&!local()&&!p.origin&&!p.vps&&!window.TrackerDNSELiveFetch)throw Error('Thêm Proxy URL, bật giá VPS hoặc kết nối DNSE trong phiên trước khi bật tự động.');
       localStorage.setItem(storeKey,JSON.stringify(p));
-      const changed=p.origin!==prefs.origin;
+      const changed=p.origin!==prefs.origin||p.vps!==prefs.vps;
       prefs=p;if(local())localAuto=p.enabled;url.value=p.origin;if(changed)reset();
       if(!p.enabled){quoteRequest?.ac.abort();chart?.cancelPending?.();}
       repaint();
     }
     form.onsubmit=e=>{e.preventDefault();try{savePrefs();void tick();}catch(err){status.textContent=err.message;}};
     toggle.onchange=()=>{try{savePrefs();void tick();}catch(err){toggle.checked=autoEnabled();status.textContent=err.message;}};
+    vpsBox.onchange=()=>{try{if(vpsBox.checked&&!toggle.checked)toggle.checked=true;savePrefs();void tick();}catch(err){vpsBox.checked=prefs.vps;toggle.checked=autoEnabled();status.textContent=err.message;}};
     refresh.onclick=async()=>{refresh.disabled=true;try{await manual();}finally{refresh.disabled=false;}};
-    actions.append(save,refresh);form.append(label,url,switchLabel,actions);
+    actions.append(save,refresh);form.append(label,url,switchLabel,vpsLabel,actions);
     card.append(node('h2',null,'Dữ liệu giá trong phiên'),hint,form,status);
     host.prepend(card);repaint();
   }

@@ -70,3 +70,20 @@ test('request forbids redirects, bounds streaming JSON and honors rate limits',a
   const ac=new AbortController();ac.abort();
   await assert.rejects(core.requestJSON(async(_u,{signal})=>{throw signal.reason;},url,{signal:ac.signal}),{name:'AbortError'});
 });
+test('VPS public board converts thousand VND and lots into canonical quotes',()=>{
+  const keys=['UPCOM:MSR','HOSE:FPT','INDEX:VNINDEX'];
+  const urls=core.vpsRoutes(keys);
+  assert.equal(urls.stocks,'https://bgapidatafeed.vps.com.vn/getliststockdata/MSR,FPT');
+  assert.equal(urls.index,'https://bgapidatafeed.vps.com.vn/getlistindexdetail/10');
+  assert.equal(core.vpsRoutes(['HOSE:FPT']).index,null);
+  const raw={stocks:[{sym:'MSR',lastPrice:56.4,r:55,lot:2400},{sym:'FPT',lastPrice:0,r:120,lot:0},{sym:'AAA',lastPrice:10,r:10,lot:1}],
+    indexes:[{mc:'10',cIndex:1265.5,oIndex:1260.1,vol:512345678},{mc:'11',cIndex:1300,oIndex:1290,vol:1}]};
+  const payload=core.vpsPayload(raw,keys,Number(dataTime));
+  assert.equal(payload.priceUnit,'VND');assert.equal(payload.volumeUnit,'shares');
+  const rows=core.parseQuotes(payload,new Set(keys),dataTime);
+  assert.deepEqual(rows.map(r=>r.key),['UPCOM:MSR','INDEX:VNINDEX']);
+  assert.equal(rows[0].price,56400);assert.equal(rows[0].reference,55000);assert.equal(rows[0].volume,24000);
+  assert.ok(rows[0].changePct>2);
+  assert.equal(rows[1].price,1265.5);assert.equal(rows[1].reference,1260.1);
+  assert.equal(core.vpsPayload({stocks:'bad',indexes:null},keys,Number(dataTime)).quotes.length,0);
+});
