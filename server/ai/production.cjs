@@ -42,5 +42,10 @@ async function main(){
  let stopping=false;const stop=()=>{if(stopping)return;stopping=true;research.shutdown();const forced=setTimeout(()=>process.exit(1),10000);forced.unref();app.close(async()=>{try{await instance.durability?.flush();await instance.durability?.release();clearTimeout(forced);process.exit(0);}catch{process.exit(1);}});};
  process.on('SIGTERM',stop);process.on('SIGINT',stop);
 }
-if(require.main===module)main().catch(()=>{console.error('Backend chưa khởi động: kiểm tra cấu hình HTTPS, owner, snapshot và bộ lưu; không ghi secrets vào log.');process.exitCode=1;});
-module.exports={configuration,prepare};
+// Lý do khởi động lỗi: chỉ in thông điệp đã làm sạch, không in stack, biến môi trường hay chuỗi giống khóa.
+function startupReason(e){
+ const text=String(e&&e.message||'không rõ').replace(/https?:\/\/\S+/gi,'[url]').replace(/[A-Za-z0-9._~+\/=-]{24,}/g,'[ẩn]').replace(/\s+/g,' ').trim();
+ return text.slice(0,240)||'không rõ';
+}
+if(require.main===module)main().catch(e=>{console.error('Backend chưa khởi động: kiểm tra cấu hình HTTPS, owner, snapshot và bộ lưu; không ghi secrets vào log.');console.error('Lý do: '+startupReason(e));process.exitCode=1;});
+module.exports={configuration,prepare,startupReason};
